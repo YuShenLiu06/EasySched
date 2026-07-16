@@ -1,0 +1,104 @@
+.mini-calendar {
+  background: #fff;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  padding: 8px;
+  font-size: 12px;
+}
+
+.mini-calendar-header {
+  text-align: center;
+  font-weight: 600;
+  padding: 4px 0 8px;
+  border-bottom: 1px solid #eee;
+  margin-bottom: 4px;
+}
+
+.mini-calendar-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  text-align: center;
+  color: #666;
+  margin-bottom: 2px;
+}
+
+.mini-calendar-weekdays span {
+  font-size: 10px;
+}
+
+.mini-calendar-days {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mini-calendar-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.mini-calendar-day {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px;
+  font-size: 11px;
+  position: relative;
+  cursor: default;
+}
+
+.mini-calendar-day.empty {
+  background: transparent;
+  cursor: default;
+}
+
+/* 密度颜色：数字越大颜色越深 */
+.mini-calendar-day.density-0 {
+  background: #f9f9f9;
+}
+
+.mini-calendar-day.density-1 {
+  background: #e8f4e8;
+}
+
+.mini-calendar-day.density-2 {
+  background: #c8e6c8;
+}
+
+.mini-calendar-day.density-3 {
+  background: #a5d6a5;
+}
+
+.mini-calendar-day.density-4 {
+  background: #81c784;
+}
+
+.mini-calendar-day.density-5 {
+  background: #4caf50;
+  color: white;
+}
+
+.mini-calendar-day.today {
+  border: 2px solid #2196f3;
+  font-weight: 600;
+}
+
+.mini-calendar-legend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 10px;
+  color: #666;
+}
+
+.legend-gradient {
+  width: 60px;
+  height: 8px;
+  background: linear-gradient(to right, #e8f4e8, #4caf50);
+  border-radius: 2px;
+}

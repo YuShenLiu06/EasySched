@@ -1,0 +1,42 @@
+.course-card {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  background: #4a90e2;
+  color: white;
+  border-radius: 4px;
+  padding: 4px;
+  font-size: 12px;
+  overflow: hidden;
+  cursor: move;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+}
+
+.course-card:hover {
+  background: #357abd;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+  z-index: 10;
+}
+
+.course-card-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.course-student {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.course-time {
+  font-size: 11px;
+  opacity: 0.9;
+}
+
+.course-duration {
+  font-size: 10px;
+  opacity: 0.7;
+}

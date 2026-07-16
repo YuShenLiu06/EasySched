@@ -1,0 +1,45 @@
+.main-schedule {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  background: #f5f5f5;
+}
+
+.schedule-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 24px;
+  background: #fff;
+  border-bottom: 1px solid #ddd;
+}
+
+.schedule-header h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.header-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.schedule-content {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+.schedule-main {
+  flex: 1;
+  overflow: hidden;
+  padding: 16px;
+}
+
+.schedule-sidebar {
+  width: 240px;
+  padding: 16px;
+  border-left: 1px solid #ddd;
+  background: #fff;
+}
