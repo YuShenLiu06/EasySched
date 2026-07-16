@@ -1,0 +1,170 @@
+:root {
+  --bg: #f5f5f5;
+  --panel: #ffffff;
+  --border: #e0e0e0;
+  --text: #222;
+  --muted: #888;
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  font-family: system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+.app-header {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 20px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.app-header h1 {
+  font-size: 16px;
+  margin: 0;
+}
+.app-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.app-main {
+  flex: 1;
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  overflow: hidden;
+}
+.app-calendar {
+  flex: 1;
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  overflow: hidden;
+}
+.ec-container {
+  height: 100%;
+}
+
+.app-debug {
+  width: 320px;
+  flex-shrink: 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px;
+  overflow-y: auto;
+  font-size: 12px;
+}
+.app-debug h2 {
+  font-size: 13px;
+  margin: 0 0 8px;
+}
+.app-debug h3 {
+  font-size: 12px;
+  margin: 12px 0 4px;
+  color: var(--muted);
+}
+.log-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.log-list li {
+  padding: 4px 6px;
+  border-bottom: 1px dashed var(--border);
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+}
+.log-empty {
+  color: var(--muted);
+  font-style: italic;
+}
+.json-view {
+  background: #f6f8fa;
+  padding: 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  overflow-x: auto;
+  max-height: 45vh;
+  margin: 0;
+}
+
+/* slotHeight=60 → 同步覆盖库的 time/line 高度（官方 README 要求） */
+.ec-time-grid .ec-time,
+.ec-time-grid .ec-line {
+  height: 60px;
+}
+
+/* 事件容器与卡片：禁止文本选择与浏览器默认触摸手势，
+   避免 pointerdown/pointermove 被浏览器吞掉（触摸屏/触控板场景的拖拽杀手） */
+.ec-event,
+.el-card {
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+/* 去掉事件默认 2px 内边距，让卡片填满整个槽位宽度（消除右侧空隙） */
+.ec-event {
+  padding: 0;
+}
+
+/* 卡片填满整列：去掉事件容器右侧 6px 间距（库默认 .ec-events { margin:0 6px 0 0 }） */
+.ec-events {
+  margin: 0;
+}
+
+/* 时间网格水平线：每小时一条、横跨整个日期区。
+   event-calendar 默认水平线（.ec-line border-top）在本集成下未渲染，用日期列背景渐变补上。
+   slotHeight=60px → 每 60px 一条 1px 线；若改 slotHeight 需同步调整间距。 */
+.ec-scrollpane .ec-day {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 59px,
+    #e2e6ea 59px,
+    #e2e6ea 60px
+  );
+}
+
+/* 自定义卡片（eventContent 返回的 html） */
+.el-card {
+  width: 100%;
+  height: 100%;
+  padding: 4px 6px;
+  color: #fff;
+  border-radius: 3px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: grab;
+}
+.el-card:active {
+  cursor: grabbing;
+}
+.el-card-time {
+  font-size: 10px;
+  opacity: 0.92;
+}
+.el-card-title {
+  font-weight: 600;
+}
