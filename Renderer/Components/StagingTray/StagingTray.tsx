@@ -1,69 +1,52 @@
-import { useState } from 'react'
-import { useDroppable } from '@dnd-kit/core'
-import { use_store } from '@renderer/Store/Store'
-import { DraggableCard } from '../CourseCard/DraggableCard'
-import './StagingTray.css'
+import type { ScheduleSlot, Student } from '@shared/Types'
+import { student_color, format_duration } from '@renderer/Lib/SlotToEvent'
 
+// 暂存区：纵向可滚动卡片列表。根节点 data-staging-tray 是「网格→暂存」判定时
+// document.elementFromPoint(...).closest() 的命中标识（见 App.on_event_drop）。
+// 暂存卡用原生 HTML5 draggable（暂存→网格方向）；拖动影像由浏览器合成，天然浮顶。
 interface StagingTrayProps {
-  is_dragging: boolean // 是否正在拖拽（强制展开）
+  staged_slots: ScheduleSlot[]
+  students: Student[]
+  is_over: boolean
 }
 
-// 底部暂存区抽屉
-export function StagingTray({ is_dragging }: StagingTrayProps) {
-  const { staged_list, student_list, set_selected_student_id, staged_delete } = use_store()
-  const [is_expanded, set_is_expanded] = useState(false)
-
-  // 学生名映射
-  const student_name_map = new Map(student_list.map(s => [s.id, s.name]))
-
-  // 拖放目标
-  const { setNodeRef, isOver } = useDroppable({
-    id: 'staging-zone'
-  })
-
-  // 拖拽时强制展开
-  const should_expand = is_expanded || is_dragging
+export function StagingTray({ staged_slots, students, is_over }: StagingTrayProps) {
+  const name_of = (id: string) => students.find((s) => s.id === id)?.name ?? '未知学生'
 
   return (
-    <div
-      className={`staging-tray ${should_expand ? 'expanded' : ''}`}
-      onMouseEnter={() => set_is_expanded(true)}
-      onMouseLeave={() => set_is_expanded(false)}
-    >
-      {/* hot zone：几像素高的透明触发区 */}
-      <div className="staging-tray-hotzone" />
-
-      {/* 暂存区内容 */}
-      <div
-        ref={setNodeRef}
-        className={`staging-tray-content ${isOver ? 'highlight' : ''}`}
-      >
-        <div className="staging-tray-header">
-          <h3 className="staging-tray-title">暂存区</h3>
-          {isOver && <span className="staging-tray-hint">松开放入暂存区</span>}
-        </div>
-
-        {staged_list.length === 0 ? (
-          <p className="staging-tray-empty">暂存区为空</p>
-        ) : (
-          <div className="staging-tray-cards">
-            {staged_list.map(slot => (
-              <div
-                key={slot.id}
-                className="staging-tray-card-wrapper"
-              >
-                <DraggableCard
-                  slot={slot}
-                  student_name={student_name_map.get(slot.student_id)}
-                  on_click={() => set_selected_student_id(slot.student_id)}
-                  on_delete={() => staged_delete(slot.id)}
-                  compact
-                />
-              </div>
-            ))}
-          </div>
-        )}
+    <div className={`staging-tray${is_over ? ' is-over' : ''}`} data-staging-tray>
+      {is_over && <div className="staging-drop-hint">↓ 添加到暂存区</div>}
+      <div className="staging-tray-head">
+        <span>暂存区</span>
+        <span className="staging-tray-count">{staged_slots.length} 张</span>
       </div>
+      {staged_slots.length === 0 ? (
+        <div className="staging-empty">
+          <span className="staging-empty-glyph" aria-hidden="true">⊹ ╲╱ ⊹</span>
+          把网格里的卡片拖到这里暂存
+        </div>
+      ) : (
+        <ul className="staging-list">
+          {staged_slots.map((slot) => {
+            const color = student_color(slot.student_id)
+            return (
+              <li
+                key={slot.id}
+                className="staging-card"
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData('text/plain', slot.id)
+                  e.dataTransfer.effectAllowed = 'move'
+                }}
+                style={{ borderLeftColor: color }}
+              >
+                <span className="staging-card-name">{name_of(slot.student_id)}</span>
+                <span className="staging-card-dur">{format_duration(slot)}</span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }

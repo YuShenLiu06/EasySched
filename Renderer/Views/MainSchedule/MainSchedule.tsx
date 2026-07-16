@@ -1,102 +1,366 @@
-import { useRef } from 'react'
+// 主排课界面：基于 @event-calendar 的周课表 + 暂存区 + 删除区
+// 数据来自 zustand Store，回写经 Store action（先 IPC 再 set），冲突检测复用 Shared/ScheduleLogic
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { DragEvent as ReactDragEvent } from 'react'
 import { use_store } from '@renderer/Store/Store'
-import { WeekGrid } from '@renderer/Components/WeekGrid/WeekGrid'
+import { EventCalendarView, type EcHandle, type EcDropInfo, type EcResizeInfo } from '@renderer/Components/EventCalendarView/EventCalendarView'
+import { slots_to_events } from '@renderer/Lib/SlotToEvent'
+import { date_to_slot_parts } from '@renderer/Lib/Time'
+import { conflict_message } from '@renderer/Lib/ConflictMessage'
+import { conflict_detect, time_to_minutes, minutes_to_time } from '@shared/ScheduleLogic'
+import type { ScheduleSlot } from '@shared/Types'
 import { MiniCalendar } from '@renderer/Components/MiniCalendar/MiniCalendar'
+import { StagingTray } from '@renderer/Components/StagingTray/StagingTray'
+import { DeleteZone } from '@renderer/Components/DeleteZone/DeleteZone'
+import { DragConflictDialog } from '@renderer/Components/DragConflictDialog/DragConflictDialog'
+import { StudentDetail } from '@renderer/Components/StudentDetail/StudentDetail'
 import { NewCourse } from '@renderer/Views/NewCourse/NewCourse'
 import { csv_export, image_export } from '@renderer/Lib/Export'
 import './MainSchedule.css'
 
+const UNDO_TIMEOUT_MS = 5000
+const DEFAULT_WORK_START = '08:00'
+const DEFAULT_WORK_END = '20:00'
+
 export function MainSchedule() {
   const {
-    slot_list,
+    teacher,
     student_list,
-    current_week_start,
+    slot_list,
+    staged_list,
     new_course_open,
-    set_new_course_open
+    set_new_course_open,
+    set_selected_student_id,
+    slot_save,
+    slot_delete,
+    slot_to_staged,
+    staged_to_slot
   } = use_store()
 
-  const week_grid_ref = useRef<HTMLDivElement>(null)
+  const work_start = teacher?.daily_start ?? DEFAULT_WORK_START
+  const work_end = teacher?.daily_end ?? DEFAULT_WORK_END
 
-  // 获取当前周的 slots
-  const current_week_slots = get_current_week_slots(current_week_start, slot_list)
+  const events = useMemo(
+    () => slots_to_events(slot_list, student_list),
+    [slot_list, student_list]
+  )
 
-  // 导出 CSV
-  const handle_csv_export = () => {
-    csv_export(current_week_slots, student_list)
+  // 本地视图状态
+  const [current_date, set_current_date] = useState<string>(
+    () => use_store.getState().current_week_start
+  )
+  const [conflict_msg, set_conflict_msg] = useState<string | null>(null)
+  const [deleted_slot, set_deleted_slot] = useState<ScheduleSlot | null>(null)
+  const [is_dragging, set_is_dragging] = useState(false)
+  const [hover_staging, set_hover_staging] = useState(false)
+  const [hover_delete, set_hover_delete] = useState(false)
+
+  const undo_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const ec_ref = useRef<EcHandle>(null)
+  const calendar_ref = useRef<HTMLDivElement>(null)
+
+  // 冲突检测：返回中文提示，无冲突返回 null（缺 teacher/student 时兜底放行）
+  const check_conflict = (target: {
+    id: string
+    date: string
+    start: string
+    end: string
+    student_id: string
+  }): string | null => {
+    if (!teacher) return null
+    const student = student_list.find(s => s.id === target.student_id)
+    if (!student) return null
+    const reason = conflict_detect(
+      { date: target.date, start: target.start, end: target.end, student_id: target.student_id },
+      slot_list.filter(s => s.id !== target.id),
+      teacher,
+      student
+    )
+    if (!reason) return null
+    return conflict_message(
+      reason,
+      { student_id: target.student_id, date: target.date, start: target.start, end: target.end },
+      student_list
+    )
   }
 
-  // 导出图片
-  const handle_image_export = () => {
-    if (week_grid_ref.current) {
-      image_export(week_grid_ref.current)
+  // 落定：更新已有卡片的日期/时段
+  const apply_change = async (id: string, start_date: Date, end_date: Date): Promise<void> => {
+    const slot = slot_list.find(s => s.id === id)
+    if (!slot) return
+    const start_parts = date_to_slot_parts(start_date)
+    const end_parts = date_to_slot_parts(end_date)
+    await slot_save({
+      ...slot,
+      date: start_parts.date,
+      start: start_parts.time,
+      end: end_parts.time,
+      status: 'scheduled'
+    })
+  }
+
+  // 已排 → 暂存区
+  const move_slot_to_staged = (id: string): void => {
+    void slot_to_staged(id)
+  }
+
+  // 删除（带 5s 撤销）
+  const delete_slot = (id: string): void => {
+    const slot = slot_list.find(s => s.id === id)
+    if (!slot) return
+    if (undo_timer_ref.current) {
+      clearTimeout(undo_timer_ref.current)
+      undo_timer_ref.current = null
     }
+    set_deleted_slot(slot)
+    void slot_delete(id)
+    undo_timer_ref.current = setTimeout(() => {
+      set_deleted_slot(null)
+      undo_timer_ref.current = null
+    }, UNDO_TIMEOUT_MS)
   }
 
-  // 打开新建课程
-  const handle_new_course = () => {
-    set_new_course_open(true)
+  const undo_delete = (): void => {
+    if (!deleted_slot) return
+    if (undo_timer_ref.current) {
+      clearTimeout(undo_timer_ref.current)
+      undo_timer_ref.current = null
+    }
+    const to_restore = deleted_slot
+    set_deleted_slot(null)
+    void slot_save(to_restore)
   }
+
+  // 拖拽开始：开启命中高亮
+  const on_event_drag_start = (): void => set_is_dragging(true)
+
+  // 网格内拖拽落定
+  const on_event_drop = (info: EcDropInfo): void => {
+    const el = document.elementFromPoint(info.jsEvent.clientX, info.jsEvent.clientY)
+    const id = info.event.id
+
+    if (el?.closest('[data-delete-zone]')) {
+      info.revert()
+      delete_slot(id)
+      return
+    }
+    if (el?.closest('[data-staging-tray]')) {
+      info.revert()
+      move_slot_to_staged(id)
+      return
+    }
+
+    const slot = slot_list.find(s => s.id === id)
+    if (!slot) {
+      info.revert()
+      return
+    }
+    const start_parts = date_to_slot_parts(info.event.start)
+    const end_parts = date_to_slot_parts(info.event.end)
+    const msg = check_conflict({
+      id,
+      date: start_parts.date,
+      start: start_parts.time,
+      end: end_parts.time,
+      student_id: slot.student_id
+    })
+    if (msg) {
+      info.revert()
+      set_conflict_msg(msg)
+      return
+    }
+    void apply_change(id, info.event.start, info.event.end)
+  }
+
+  // resize 落定（resize info 无 extendedProps，student_id 从 slot_list 取）
+  const on_event_resize = (info: EcResizeInfo): void => {
+    const id = info.event.id
+    const slot = slot_list.find(s => s.id === id)
+    if (!slot) {
+      info.revert()
+      return
+    }
+    const start_parts = date_to_slot_parts(info.event.start)
+    const end_parts = date_to_slot_parts(info.event.end)
+    const msg = check_conflict({
+      id,
+      date: start_parts.date,
+      start: start_parts.time,
+      end: end_parts.time,
+      student_id: slot.student_id
+    })
+    if (msg) {
+      info.revert()
+      set_conflict_msg(msg)
+      return
+    }
+    void apply_change(id, info.event.start, info.event.end)
+  }
+
+  // 暂存 → 网格（HTML5 拖放）
+  const on_calendar_drag_over = (e: ReactDragEvent): void => {
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+  }
+
+  const on_calendar_drop = (e: ReactDragEvent): void => {
+    e.preventDefault()
+    const slot_id = e.dataTransfer.getData('text/plain')
+    const info = ec_ref.current?.date_from_point(e.clientX, e.clientY)
+    if (!info || info.disabled) {
+      set_conflict_msg('放回失败：请拖到工作时段内的空格')
+      return
+    }
+    const staged = staged_list.find(s => s.id === slot_id)
+    if (!staged) return
+    const start_parts = date_to_slot_parts(info.date)
+    const duration = time_to_minutes(staged.end) - time_to_minutes(staged.start)
+    const end = minutes_to_time(time_to_minutes(start_parts.time) + duration)
+    const msg = check_conflict({
+      id: slot_id,
+      date: start_parts.date,
+      start: start_parts.time,
+      end,
+      student_id: staged.student_id
+    })
+    if (msg) {
+      set_conflict_msg(msg)
+      return
+    }
+    void staged_to_slot(slot_id, { date: start_parts.date, start: start_parts.time, end })
+  }
+
+  // 拖拽中：实时高亮删除区/暂存区
+  useEffect(() => {
+    if (!is_dragging) return
+    const on_move = (e: PointerEvent): void => {
+      const el = document.elementFromPoint(e.clientX, e.clientY)
+      set_hover_staging(!!el?.closest('[data-staging-tray]'))
+      set_hover_delete(!!el?.closest('[data-delete-zone]'))
+    }
+    const on_up = (): void => {
+      set_is_dragging(false)
+      set_hover_staging(false)
+      set_hover_delete(false)
+    }
+    window.addEventListener('pointermove', on_move)
+    window.addEventListener('pointerup', on_up)
+    return () => {
+      window.removeEventListener('pointermove', on_move)
+      window.removeEventListener('pointerup', on_up)
+    }
+  }, [is_dragging])
+
+  // 卸载时清掉撤销计时器
+  useEffect(() => () => {
+    if (undo_timer_ref.current) clearTimeout(undo_timer_ref.current)
+  }, [])
+
+  // 顶栏按钮
+  const handle_new_course = (): void => set_new_course_open(true)
+  const handle_csv_export = (): void => {
+    csv_export(week_slots_from(current_date, slot_list), student_list)
+  }
+  const handle_image_export = (): void => {
+    if (calendar_ref.current) void image_export(calendar_ref.current)
+  }
+
+  const week_slot_count = week_slots_from(current_date, slot_list).length
 
   return (
-    <div className="main-schedule">
-      {/* 顶部工具栏 */}
-      <header className="schedule-header">
-        <h1>课程表</h1>
-        <div className="header-actions">
+    <div className="app">
+      <header className="app-header">
+        <div className="app-brand">
+          <span aria-hidden="true">✦</span>
+          <h1>排课台</h1>
+        </div>
+        <span className="app-sub">@event-calendar · EasySched</span>
+        <div className="app-header-actions">
+          <button onClick={handle_new_course}>新建课程</button>
           <button onClick={handle_csv_export}>导出 CSV</button>
           <button onClick={handle_image_export}>导出图片</button>
-          <button onClick={handle_new_course}>新建课程</button>
         </div>
+        <span className="app-stat">{week_slot_count} 节 · 本周</span>
       </header>
 
-      {/* 主体内容 */}
-      <div className="schedule-content">
-        {/* 左侧：周视图 */}
-        <div className="schedule-main" ref={week_grid_ref}>
-          <WeekGrid />
-        </div>
+      <main className="app-main">
+        <section className="app-calendar" ref={calendar_ref}>
+          <EventCalendarView
+            ref={ec_ref}
+            events={events}
+            initial_date={current_date}
+            callbacks={{
+              on_event_drop,
+              on_event_resize,
+              on_event_drag_start,
+              on_event_click: (slot) => set_selected_student_id(slot.student_id)
+            }}
+            work_start={work_start}
+            work_end={work_end}
+            on_calendar_drag_over={on_calendar_drag_over}
+            on_calendar_drop={on_calendar_drop}
+          />
+          <DeleteZone
+            is_over={hover_delete}
+            deleted_slot={deleted_slot}
+            students={student_list}
+            on_undo={undo_delete}
+          />
+        </section>
 
-        {/* 右侧：小日历 */}
-        <aside className="schedule-sidebar">
-          <MiniCalendar />
+        <aside className="app-sidebar">
+          <MiniCalendar
+            current_date={current_date}
+            slot_list={slot_list}
+            on_select_date={set_current_date}
+          />
+          <StagingTray
+            staged_slots={staged_list}
+            students={student_list}
+            is_over={hover_staging}
+          />
         </aside>
-      </div>
+      </main>
 
-      {/* 新建课程弹窗 */}
-      <NewCourse
-        open={new_course_open}
-        on_close={() => set_new_course_open(false)}
-      />
+      <NewCourse open={new_course_open} on_close={() => set_new_course_open(false)} />
+      <StudentDetail />
+      <DragConflictDialog message={conflict_msg} on_close={() => set_conflict_msg(null)} />
     </div>
   )
 }
 
-// 工具函数
-
-function get_current_week_slots(week_start: string, all_slots: any[]): any[] {
-  // 获取一周的日期
-  const week_dates = get_week_dates(week_start)
-
-  // 筛选落在当前周的 slots
-  return all_slots.filter(slot =>
-    week_dates.includes(slot.date) && slot.status === 'scheduled'
-  )
+// 计算锚点日期所在周的周一（YYYY-MM-DD）
+function monday_of(date_str: string): string {
+  const d = new Date(date_str)
+  const day = d.getDay()
+  const diff = day === 0 ? -6 : 1 - day
+  const monday = new Date(d)
+  monday.setDate(d.getDate() + diff)
+  return format_date(monday)
 }
 
+// 取某周（自周一起）7 天的 YYYY-MM-DD
 function get_week_dates(monday: string): string[] {
-  const dates: string[] = []
   const base = new Date(monday)
+  const dates: string[] = []
   for (let i = 0; i < 7; i++) {
-    const date = new Date(base)
-    date.setDate(base.getDate() + i)
-    dates.push(format_date(date))
+    const d = new Date(base)
+    d.setDate(base.getDate() + i)
+    dates.push(format_date(d))
   }
   return dates
 }
 
-function format_date(date: Date): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+// 筛选锚点周内已排卡片
+function week_slots_from(anchor_date: string, slots: ScheduleSlot[]): ScheduleSlot[] {
+  const week_dates = get_week_dates(monday_of(anchor_date))
+  return slots.filter(s => week_dates.includes(s.date) && s.status === 'scheduled')
+}
+
+// 格式化 Date → YYYY-MM-DD（本地时区）
+function format_date(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
 }

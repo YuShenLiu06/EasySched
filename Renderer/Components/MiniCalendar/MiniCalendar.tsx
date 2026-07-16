@@ -1,149 +1,106 @@
-import { use_store } from '@renderer/Store/Store'
-import './MiniCalendar.css'
+// mini-calendar(温暖教务手账月历):密度热力 + 今日/选中周高亮 + 点选联动日历切周。
+// 视觉规范见 Docs/设计语言.md §5.6。自包含,不跨工程依赖主项目。
+import { useState } from 'react'
+import type { ScheduleSlot } from '@shared/Types'
+import { date_to_slot_parts } from '@renderer/Lib/Time'
 
-export function MiniCalendar() {
-  const { slot_list, current_week_start } = use_store()
+interface MiniCalendarProps {
+  current_date: string // 'YYYY-MM-DD' 日历当前定位日期(决定选中周高亮)
+  slot_list: ScheduleSlot[] // 算每日密度(仅 scheduled,staged 不计)
+  on_select_date: (date: string) => void
+}
 
-  // 获取当前月份的日历数据
-  const { year, month, weeks } = get_month_calendar(current_week_start)
+const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日']
 
-  // 统计每日课程数量（仅统计已排课）
-  const daily_count_map = new Map<string, number>()
-  for (const slot of slot_list) {
-    if (slot.status === 'scheduled') {
-      const count = daily_count_map.get(slot.date) || 0
-      daily_count_map.set(slot.date, count + 1)
-    }
+// 每日密度 → data-density 档位(供 CSS 热力分档,见 styles.css .mini-cal-cell[data-density])
+function density_level(count: number): string | undefined {
+  if (count <= 0) return undefined
+  if (count >= 5) return 'max'
+  return String(count)
+}
+
+// 'YYYY-MM-DD' → { year, month }(month 0..11)
+function month_of(date_str: string): { year: number; month: number } {
+  const d = new Date(date_str + 'T00:00:00')
+  return { year: d.getFullYear(), month: d.getMonth() }
+}
+
+export function MiniCalendar({ current_date, slot_list, on_select_date }: MiniCalendarProps) {
+  // 视图月份:独立于 current_date —— 切月按钮只移动视图,点选某天才驱动日历切周
+  const initial = month_of(current_date)
+  const [view, set_view] = useState({ year: initial.year, month: initial.month })
+  const { year, month } = view
+
+  const shift_month = (delta: number) => {
+    const d = new Date(year, month + delta, 1)
+    set_view({ year: d.getFullYear(), month: d.getMonth() })
   }
 
-  // 获取密度等级（1-5，数字越大颜色越深）
-  const get_density = (date: string): number => {
-    const count = daily_count_map.get(date) || 0
-    if (count === 0) return 0
-    if (count <= 1) return 1
-    if (count <= 2) return 2
-    if (count <= 3) return 3
-    if (count <= 4) return 4
-    return 5
-  }
+  // 月网格:周一首日对齐(周一=0),首行前置空白 + 当月天数
+  const first_of_month = new Date(year, month, 1)
+  const lead_blanks = (first_of_month.getDay() + 6) % 7
+  const days_in_month = new Date(year, month + 1, 0).getDate()
+
+  const today_str = date_to_slot_parts(new Date()).date
+
+  // 选中周(current_date 所在周一~周日),YYYY-MM-DD 定长格式可字典序比较
+  const focus_date = new Date(current_date + 'T00:00:00')
+  const focus_weekday = (focus_date.getDay() + 6) % 7
+  const monday = new Date(focus_date)
+  monday.setDate(focus_date.getDate() - focus_weekday)
+  const sunday = new Date(monday)
+  sunday.setDate(monday.getDate() + 6)
+  const monday_str = date_to_slot_parts(monday).date
+  const sunday_str = date_to_slot_parts(sunday).date
+
+  const density_of = (date_str: string): string | undefined =>
+    density_level(slot_list.filter((s) => s.status !== 'staged' && s.date === date_str).length)
 
   return (
-    <div className="mini-calendar">
-      <div className="mini-calendar-header">
-        {year}年{month}月
+    <div className="mini-cal">
+      <div className="mini-cal-head">
+        <span className="mini-cal-month">{month + 1} 月</span>
+        <span className="mini-cal-year">{year}</span>
+        <div className="mini-cal-nav-group">
+          <button type="button" className="mini-cal-nav" aria-label="上一月" onClick={() => shift_month(-1)}>
+            ‹
+          </button>
+          <button type="button" className="mini-cal-nav" aria-label="下一月" onClick={() => shift_month(1)}>
+            ›
+          </button>
+        </div>
       </div>
-      <div className="mini-calendar-weekdays">
-        <span>一</span>
-        <span>二</span>
-        <span>三</span>
-        <span>四</span>
-        <span>五</span>
-        <span>六</span>
-        <span>日</span>
-      </div>
-      <div className="mini-calendar-days">
-        {weeks.map((week, week_index) => (
-          <div key={week_index} className="mini-calendar-week">
-            {week.map((day) => {
-              if (day === null) {
-                return <div key={`empty-${week_index}`} className="mini-calendar-day empty" />
-              }
-              const density = get_density(day)
-              const date_obj = new Date(day)
-              const day_num = date_obj.getDate()
-              const is_today = is_same_day(day, new Date())
-
-              return (
-                <div
-                  key={day}
-                  className={`mini-calendar-day density-${density} ${is_today ? 'today' : ''}`}
-                  title={`${day}: ${daily_count_map.get(day) || 0}节课`}
-                >
-                  {day_num}
-                </div>
-              )
-            })}
-          </div>
+      <div className="mini-cal-weekdays">
+        {WEEKDAY_LABELS.map((w) => (
+          <span key={w} className="mini-cal-weekday">
+            {w}
+          </span>
         ))}
       </div>
-      <div className="mini-calendar-legend">
-        <span>少</span>
-        <div className="legend-gradient"></div>
-        <span>多</span>
+      <div className="mini-cal-grid">
+        {Array.from({ length: lead_blanks }, (_, i) => (
+          <span key={`b${i}`} className="mini-cal-cell" aria-hidden="true" />
+        ))}
+        {Array.from({ length: days_in_month }, (_, i) => {
+          const day = i + 1
+          const date_str = date_to_slot_parts(new Date(year, month, day)).date
+          const cls =
+            'mini-cal-cell' +
+            (date_str === today_str ? ' is-today' : '') +
+            (date_str >= monday_str && date_str <= sunday_str ? ' is-in-week' : '')
+          return (
+            <button
+              key={day}
+              type="button"
+              className={cls}
+              data-density={density_of(date_str)}
+              onClick={() => on_select_date(date_str)}
+            >
+              {day}
+            </button>
+          )
+        })}
       </div>
     </div>
-  )
-}
-
-// 工具函数
-
-function get_month_calendar(ref_date: string): {
-  year: number
-  month: number
-  weeks: Array<(string | null)[]>
-} {
-  const ref = new Date(ref_date)
-  const year = ref.getFullYear()
-  const month = ref.getMonth() + 1
-
-  // 获取当月第一天和最后一天
-  const first_day = new Date(year, month - 1, 1)
-  const last_day = new Date(year, month, 0)
-
-  // 获取第一天是周几（0=周日，1=周一...）
-  let first_weekday = first_day.getDay()
-  if (first_weekday === 0) first_weekday = 7 // 转换为周一为1
-
-  // 填充日历网格（6周 x 7天）
-  const weeks: Array<(string | null)[]> = []
-  let current_week: (string | null)[] = []
-
-  // 填充第一周前面的空位
-  for (let i = 1; i < first_weekday; i++) {
-    current_week.push(null)
-  }
-
-  // 填充日期
-  for (let day = 1; day <= last_day.getDate(); day++) {
-    const date = new Date(year, month - 1, day)
-    const date_str = format_date(date)
-
-    current_week.push(date_str)
-
-    if (current_week.length === 7) {
-      weeks.push(current_week)
-      current_week = []
-    }
-  }
-
-  // 填充最后一周后面的空位
-  if (current_week.length > 0) {
-    while (current_week.length < 7) {
-      current_week.push(null)
-    }
-    weeks.push(current_week)
-  }
-
-  // 确保至少有6周（保持日历高度一致）
-  while (weeks.length < 6) {
-    weeks.push([null, null, null, null, null, null, null])
-  }
-
-  return { year, month, weeks }
-}
-
-function format_date(date: Date): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-function is_same_day(date1_str: string | Date, date2: Date): boolean {
-  const date1 = typeof date1_str === 'string' ? new Date(date1_str) : date1_str
-  return (
-    date1.getFullYear() === date2.getFullYear() &&
-    date1.getMonth() === date2.getMonth() &&
-    date1.getDate() === date2.getDate()
   )
 }

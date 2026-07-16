@@ -1,0 +1,96 @@
+/* 冲突提示弹窗:温暖教务手账风(详见 Docs/设计语言.md §5.5)
+   受控组件:message 非 null 即显示,点遮罩 / 「知道了」关闭。
+   token 来自 styles.css 的 :root。 */
+.conflict-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(31, 27, 22, 0.45);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  animation: conflict-fade 0.18s var(--ease) both;
+}
+@keyframes conflict-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.conflict-dialog {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  min-width: 340px;
+  max-width: 460px;
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  animation: conflict-pop 0.22s var(--ease) both;
+}
+@keyframes conflict-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.conflict-dialog-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.conflict-icon {
+  color: var(--vermilion);
+  flex-shrink: 0;
+}
+.conflict-dialog-header h3 {
+  margin: 0;
+  font-family: 'Fraunces', 'Noto Serif SC', serif;
+  font-optical-sizing: auto;
+  font-size: var(--fs-h1);
+  font-weight: 600;
+  color: var(--vermilion);
+}
+
+.conflict-dialog-body {
+  padding: 18px 20px;
+  font-size: var(--fs-body);
+  color: var(--ink);
+  line-height: 1.7;
+}
+
+.conflict-dialog-footer {
+  padding: 12px 20px 16px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.conflict-btn-close {
+  padding: 7px 22px;
+  background: var(--indigo);
+  color: #fff;
+  border: none;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  font-size: var(--fs-body);
+  font-weight: 500;
+  font-family: inherit;
+  transition: background 0.12s var(--ease), transform 0.12s var(--ease);
+}
+.conflict-btn-close:hover {
+  background: var(--indigo-deep);
+}
+.conflict-btn-close:active {
+  transform: translateY(1px);
+}
