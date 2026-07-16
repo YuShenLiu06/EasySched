@@ -8,7 +8,7 @@ import { slots_to_events } from '@renderer/Lib/SlotToEvent'
 import { date_to_slot_parts } from '@renderer/Lib/Time'
 import { conflict_message } from '@renderer/Lib/ConflictMessage'
 import { conflict_detect, time_to_minutes, minutes_to_time } from '@shared/ScheduleLogic'
-import type { ScheduleSlot } from '@shared/Types'
+import type { ScheduleSlot, ConflictReason } from '@shared/Types'
 import { MiniCalendar } from '@renderer/Components/MiniCalendar/MiniCalendar'
 import { StagingTray } from '@renderer/Components/StagingTray/StagingTray'
 import { DeleteZone } from '@renderer/Components/DeleteZone/DeleteZone'
@@ -21,6 +21,9 @@ import './MainSchedule.css'
 const UNDO_TIMEOUT_MS = 5000
 const DEFAULT_WORK_START = '08:00'
 const DEFAULT_WORK_END = '20:00'
+// 人工调课只拦截「硬冲突」：时间重叠/双占（teacher_overlap / student_overlap）。
+// 休息时间/工作日/日期范围等软约束仅由算法排课时规避，人工可覆盖、不触发警报。
+const HARD_CONFLICT_REASONS: ReadonlySet<ConflictReason> = new Set(['teacher_overlap', 'student_overlap'])
 
 export function MainSchedule() {
   const {
@@ -76,7 +79,7 @@ export function MainSchedule() {
       teacher,
       student
     )
-    if (!reason) return null
+    if (!reason || !HARD_CONFLICT_REASONS.has(reason)) return null
     return conflict_message(
       reason,
       { student_id: target.student_id, date: target.date, start: target.start, end: target.end },

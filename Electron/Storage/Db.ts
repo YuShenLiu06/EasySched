@@ -33,13 +33,14 @@ function get_file_path(filename: string): string {
  * @returns 解析后的数据，文件不存在或解析失败返回 null
  */
 export async function data_load<T>(filename: string): Promise<T | null> {
+  const file_path = get_file_path(filename)
   try {
-    const file_path = get_file_path(filename)
     const content = await fs.readFile(file_path, 'utf-8')
-    const data = JSON.parse(content) as T
-    return data
+    return JSON.parse(content) as T
   } catch (error) {
-    // 文件不存在或解析失败都返回 null
+    // 文件不存在（首次运行尚未创建）属正常情况，静默返回 null；
+    // 仅对解析失败 / 权限等真实异常记录日志。
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
     console.error(`加载文件失败: ${filename}`, error)
     return null
   }
