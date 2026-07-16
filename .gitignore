@@ -9,3 +9,6 @@ Thumbs.db
 .idea/
 coverage/
 .env
+
+# Playwright MCP 实验缓存（不提交）
+Experiments/.playwright-mcp/

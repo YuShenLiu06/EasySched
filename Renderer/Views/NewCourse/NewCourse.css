@@ -104,16 +104,19 @@
 }
 
 .contact-row,
-.preferred-slot-row {
+.preferred-slot-row,
+.unavailable-period-row {
   display: flex;
   gap: 8px;
   margin-bottom: 8px;
+  align-items: center;
 }
 
 .contact-row select,
 .contact-row input,
 .preferred-slot-row select,
-.preferred-slot-row input {
+.preferred-slot-row input,
+.unavailable-period-row input {
   flex: 1;
 }
 

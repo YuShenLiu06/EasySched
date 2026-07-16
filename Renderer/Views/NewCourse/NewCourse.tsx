@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import type { Student, Course, Contact, DayTimeSlot, ScheduleResult, ScheduleSlot } from '@shared/Types'
+import type { Student, Course, Contact, ScheduleResult, ScheduleSlot, UnavailablePeriod } from '@shared/Types'
 import { use_store } from '@renderer/Store/Store'
 import { ipc } from '@renderer/Lib/Ipc'
 import { ConflictDialog } from '@renderer/Components/ConflictDialog/ConflictDialog'
+import { time_to_minutes, minutes_to_time } from '@shared/ScheduleLogic'
 import './NewCourse.css'
 
 interface NewCourseProps {
@@ -25,12 +26,17 @@ export function NewCourse({ open, on_close }: NewCourseProps) {
   const [daily_rest_start, set_daily_rest_start] = useState('12:00')
   const [daily_rest_end, set_daily_rest_end] = useState('13:30')
   const [total_hours, set_total_hours] = useState(10)
-  const [lesson_duration, set_lesson_duration] = useState(1.5)
-  const [preferred_slots, set_preferred_slots] = useState<DayTimeSlot[]>([])
+  const [lesson_duration, set_lesson_duration] = useState(1)
+  const [preferred_start_hours, set_preferred_start_hours] = useState<string[]>([])
+  const [unavailable_periods, set_unavailable_periods] = useState<UnavailablePeriod[]>([])
 
   // 排课结果
   const [schedule_result, set_schedule_result] = useState<ScheduleResult | null>(null)
   const [is_scheduling, set_is_scheduling] = useState(false)
+
+  // 待保存的学生和课程（用于持久化）
+  const [pending_student, set_pending_student] = useState<Student | null>(null)
+  const [pending_course, set_pending_course] = useState<Course | null>(null)
 
   if (!open) return null
 
@@ -51,21 +57,67 @@ export function NewCourse({ open, on_close }: NewCourseProps) {
     set_contacts(new_contacts)
   }
 
-  // 添加优先时段
-  const add_preferred_slot = () => {
-    set_preferred_slots([...preferred_slots, { day: 1, start: '14:00', end: '16:00' }])
+  // 添加偏好时间
+  const add_preferred_hour = () => {
+    set_preferred_start_hours([...preferred_start_hours, '14:00'])
   }
 
-  // 移除优先时段
-  const remove_preferred_slot = (index: number) => {
-    set_preferred_slots(preferred_slots.filter((_, i) => i !== index))
+  // 移除偏好时间
+  const remove_preferred_hour = (index: number) => {
+    set_preferred_start_hours(preferred_start_hours.filter((_, i) => i !== index))
   }
 
-  // 更新优先时段
-  const update_preferred_slot = (index: number, field: keyof DayTimeSlot, value: string | number) => {
-    const new_slots = [...preferred_slots]
-    new_slots[index] = { ...new_slots[index], [field]: value }
-    set_preferred_slots(new_slots)
+  // 更新偏好时间
+  const update_preferred_hour = (index: number, value: string) => {
+    const new_hours = [...preferred_start_hours]
+    new_hours[index] = value
+    set_preferred_start_hours(new_hours)
+  }
+
+  // 添加不可上课时段
+  const add_unavailable_period = () => {
+    set_unavailable_periods([
+      ...unavailable_periods,
+      { date_range: { start: get_today_date(), end: get_today_date() } }
+    ])
+  }
+
+  // 移除不可上课时段
+  const remove_unavailable_period = (index: number) => {
+    set_unavailable_periods(unavailable_periods.filter((_, i) => i !== index))
+  }
+
+  // 更新不可上课时段
+  const update_unavailable_period = (
+    index: number,
+    field: 'date_start' | 'date_end' | 'time_start' | 'time_end',
+    value: string
+  ) => {
+    const new_periods = [...unavailable_periods]
+    const period = { ...new_periods[index] }
+
+    if (field === 'date_start') {
+      period.date_range = { ...period.date_range, start: value }
+    } else if (field === 'date_end') {
+      period.date_range = { ...period.date_range, end: value }
+    } else if (field === 'time_start') {
+      if (value.trim() === '') {
+        // 时间为空，清空 time_range
+        delete period.time_range
+      } else {
+        period.time_range = [value, period.time_range?.[1] || '']
+      }
+    } else if (field === 'time_end') {
+      if (value.trim() === '') {
+        // 时间为空，清空 time_range
+        delete period.time_range
+      } else {
+        period.time_range = [period.time_range?.[0] || '', value]
+      }
+    }
+
+    new_periods[index] = period
+    set_unavailable_periods(new_periods)
   }
 
   // 提交排课
@@ -88,7 +140,8 @@ export function NewCourse({ open, on_close }: NewCourseProps) {
           daily_rest: [daily_rest_start, daily_rest_end],
           total_hours,
           lesson_duration,
-          preferred_slots
+          preferred_start_hours,
+          unavailable_periods
         },
         created_at: new Date().toISOString()
       }
@@ -102,6 +155,10 @@ export function NewCourse({ open, on_close }: NewCourseProps) {
         note: '',
         created_at: new Date().toISOString()
       }
+
+      // 保存到 state 供后续持久化使用
+      set_pending_student(student)
+      set_pending_course(course)
 
       // 调用排课引擎
       const result = await ipc.schedule_run({
@@ -119,7 +176,7 @@ export function NewCourse({ open, on_close }: NewCourseProps) {
       }
 
       // 无冲突，直接保存
-      await handle_save_success(result)
+      await handle_save_success(result, student, course)
 
     } catch (error) {
       console.error('排课失败:', error)
@@ -130,7 +187,16 @@ export function NewCourse({ open, on_close }: NewCourseProps) {
   }
 
   // 保存成功的排课结果
-  const handle_save_success = async (result: ScheduleResult) => {
+  const handle_save_success = async (
+    result: ScheduleResult,
+    student: Student,
+    course: Course
+  ) => {
+    // 先保存学生和课程
+    await ipc.student_save(student)
+    await ipc.course_save(course)
+
+    // 再保存排课结果
     await ipc.slot_save_many(result.scheduled)
     on_close()
     window.location.reload() // 刷新以更新数据
@@ -143,22 +209,31 @@ export function NewCourse({ open, on_close }: NewCourseProps) {
 
   // 存入暂存区
   const handle_stage = async () => {
-    if (!schedule_result) return
+    if (!schedule_result || !pending_student || !pending_course) return
 
     // 将冲突项存入暂存区
     const conflict_slots: ScheduleSlot[] = []
     for (const conflict of schedule_result.conflicts) {
+      const end = conflict.attempted_start
+        ? minutes_to_time(time_to_minutes(conflict.attempted_start) + pending_course.lesson_duration * 60)
+        : ''
+
       conflict_slots.push({
         id: generate_id(),
         course_id: conflict.course_id,
         student_id: conflict.student_id,
         date: conflict.attempted_date || '',
         start: conflict.attempted_start || '',
-        end: '', // 需要根据时长计算
+        end,
         status: 'staged'
       })
     }
 
+    // 先保存学生和课程
+    await ipc.student_save(pending_student)
+    await ipc.course_save(pending_course)
+
+    // 保存暂存卡片
     await ipc.staged_save_many(conflict_slots)
     // 保存无冲突的排课
     await ipc.slot_save_many(schedule_result.scheduled)
@@ -259,10 +334,13 @@ export function NewCourse({ open, on_close }: NewCourseProps) {
                 <label>每次时长（小时） *</label>
                 <input
                   type="number"
-                  min="0.5"
-                  step="0.5"
+                  min="1"
+                  step="1"
                   value={lesson_duration}
-                  onChange={e => set_lesson_duration(Number(e.target.value))}
+                  onChange={e => {
+                    const n = Number(e.target.value)
+                    set_lesson_duration(Number.isFinite(n) ? Math.floor(n) : 0)
+                  }}
                 />
               </div>
             </div>
@@ -285,39 +363,60 @@ export function NewCourse({ open, on_close }: NewCourseProps) {
             </div>
 
             <div className="form-group">
-              <label>优先上课时段（可选）</label>
-              {preferred_slots.map((slot, index) => (
+              <label>偏好时间（希望几点钟开始，可选）</label>
+              {preferred_start_hours.map((hour, index) => (
                 <div key={index} className="preferred-slot-row">
-                  <select
-                    value={slot.day}
-                    onChange={e => update_preferred_slot(index, 'day', Number(e.target.value))}
-                  >
-                    <option value={1}>周一</option>
-                    <option value={2}>周二</option>
-                    <option value={3}>周三</option>
-                    <option value={4}>周四</option>
-                    <option value={5}>周五</option>
-                    <option value={6}>周六</option>
-                    <option value={7}>周日</option>
-                  </select>
                   <input
                     type="time"
-                    value={slot.start}
-                    onChange={e => update_preferred_slot(index, 'start', e.target.value)}
+                    step={3600}
+                    value={hour}
+                    onChange={e => update_preferred_hour(index, e.target.value)}
                   />
-                  <span>至</span>
-                  <input
-                    type="time"
-                    value={slot.end}
-                    onChange={e => update_preferred_slot(index, 'end', e.target.value)}
-                  />
-                  <button onClick={() => remove_preferred_slot(index)} className="btn-remove">
+                  <button onClick={() => remove_preferred_hour(index)} className="btn-remove">
                     删除
                   </button>
                 </div>
               ))}
-              <button onClick={add_preferred_slot} className="btn-add">
-                + 添加优先时段
+              <button onClick={add_preferred_hour} className="btn-add">
+                + 添加偏好时间
+              </button>
+            </div>
+
+            <div className="form-group">
+              <label>不可上课时间段（可选）</label>
+              {unavailable_periods.map((period, index) => (
+                <div key={index} className="unavailable-period-row">
+                  <input
+                    type="date"
+                    value={period.date_range.start}
+                    onChange={e => update_unavailable_period(index, 'date_start', e.target.value)}
+                  />
+                  <span>至</span>
+                  <input
+                    type="date"
+                    value={period.date_range.end}
+                    onChange={e => update_unavailable_period(index, 'date_end', e.target.value)}
+                  />
+                  <input
+                    type="time"
+                    value={period.time_range?.[0] || ''}
+                    onChange={e => update_unavailable_period(index, 'time_start', e.target.value)}
+                    placeholder="开始时间（可选）"
+                  />
+                  <span>至</span>
+                  <input
+                    type="time"
+                    value={period.time_range?.[1] || ''}
+                    onChange={e => update_unavailable_period(index, 'time_end', e.target.value)}
+                    placeholder="结束时间（可选）"
+                  />
+                  <button onClick={() => remove_unavailable_period(index)} className="btn-remove">
+                    删除
+                  </button>
+                </div>
+              ))}
+              <button onClick={add_unavailable_period} className="btn-add">
+                + 添加不可上课时段
               </button>
             </div>
           </section>

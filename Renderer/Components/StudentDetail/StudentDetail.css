@@ -1,0 +1,195 @@
+/* 详情弹窗遮罩 */
+.student-detail-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+/* 详情弹窗容器 */
+.student-detail-modal {
+  background: #fff;
+  border-radius: 8px;
+  width: 500px;
+  max-width: 90vw;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+/* 头部 */
+.student-detail-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid #eee;
+}
+
+.student-detail-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.student-detail-close {
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: none;
+  font-size: 24px;
+  cursor: pointer;
+  color: #666;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+.student-detail-close:hover {
+  background: #f5f5f5;
+}
+
+/* 内容区（可滚动） */
+.student-detail-content {
+  padding: 20px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+/* 区块 */
+.student-detail-section {
+  margin-bottom: 24px;
+}
+
+.student-detail-section:last-child {
+  margin-bottom: 0;
+}
+
+.section-title {
+  margin: 0 0 12px 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #333;
+}
+
+/* 信息行 */
+.info-row {
+  display: flex;
+  align-items: flex-start;
+  margin-bottom: 8px;
+}
+
+.info-label {
+  min-width: 100px;
+  color: #666;
+  font-size: 13px;
+}
+
+.info-value {
+  color: #333;
+  font-size: 13px;
+}
+
+.info-empty {
+  color: #999;
+  font-size: 13px;
+}
+
+/* 联系方式列表 */
+.contact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.contact-item {
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.contact-type {
+  color: #666;
+}
+
+.contact-value {
+  color: #333;
+}
+
+/* 标签列表 */
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tag {
+  background: #e3f2fd;
+  color: #1976d2;
+  padding: 4px 12px;
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+/* 不可上课时间段列表 */
+.period-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.period-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.period-date {
+  color: #333;
+}
+
+.period-time {
+  color: #666;
+}
+
+/* 已排课程列表 */
+.slot-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.slot-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: #f9f9f9;
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+.slot-date {
+  color: #333;
+  font-weight: 500;
+  min-width: 100px;
+}
+
+.slot-time {
+  color: #666;
+}

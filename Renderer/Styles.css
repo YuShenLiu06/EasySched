@@ -1,4 +1,8 @@
 /* 基础样式：MVP 不美化，仅保证可用 */
+:root {
+  --row-height: 60px;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;

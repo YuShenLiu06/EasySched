@@ -100,6 +100,36 @@ export function in_rest_overlap(
 }
 
 /**
+ * 检测学生某日期时段是否不可用
+ * @param date - 日期字符串，格式 "YYYY-MM-DD"
+ * @param start - 开始时间，格式 "HH:MM"
+ * @param end - 结束时间，格式 "HH:MM"
+ * @param periods - 不可上课时间段列表
+ * @returns 是否在不可用时间段内
+ */
+export function is_unavailable(
+  date: string,
+  start: string,
+  end: string,
+  periods: { date_range: { start: string; end: string }; time_range?: [string, string] }[]
+): boolean {
+  for (const period of periods) {
+    // 检查日期是否在范围内
+    if (in_date_range(date, period.date_range)) {
+      // 若未指定时段范围，则整日不可用
+      if (!period.time_range) {
+        return true
+      }
+      // 检查时段是否与不可用时段相交
+      if (time_overlap(start, end, period.time_range[0], period.time_range[1])) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+/**
  * 冲突检测
  * 依次检测各种冲突情况，返回首个命中的冲突原因
  * 无冲突返回 null
@@ -156,7 +186,19 @@ export function conflict_detect(
     }
   }
 
-  // g. 与任意已有 slot 时间重叠（教师全局不可重叠）
+  // g. 同学生同一天已排课（每天最多一次，不同时段）
+  for (const existing of existing_slots) {
+    if (existing.student_id === student_id && existing.date === date) {
+      return 'student_daily_limit'
+    }
+  }
+
+  // h. 学生该时段不可上课
+  if (is_unavailable(date, start, end, student.requirements.unavailable_periods ?? [])) {
+    return 'student_unavailable'
+  }
+
+  // i. 与任意已有 slot 时间重叠（教师全局不可重叠）
   for (const existing of existing_slots) {
     if (existing.date === date && time_overlap(start, end, existing.start, existing.end)) {
       return 'teacher_overlap'

@@ -28,7 +28,8 @@ describe('Greedy', () => {
         daily_rest: ['18:00', '19:00'],
         total_hours: 6,
         lesson_duration: 1.5,
-        preferred_slots: []
+        preferred_start_hours: [],
+        unavailable_periods: []
       },
       created_at: '2026-07-16T00:00:00.000Z'
     }
@@ -266,15 +267,13 @@ describe('Greedy', () => {
       }
     })
 
-    it('应优先使用学生优先时段', () => {
-      // 设置优先时段为周二 14:00-18:00
+    it('应优先使用学生偏好开始时间', () => {
+      // 设置偏好开始时间为 14:00
       const student: Student = {
         ...mock_student,
         requirements: {
           ...mock_student.requirements,
-          preferred_slots: [
-            { day: 2, start: '14:00', end: '18:00' }
-          ]
+          preferred_start_hours: ['14:00']
         }
       }
 
@@ -287,21 +286,16 @@ describe('Greedy', () => {
 
       const result = course_schedule(request)
 
-      // 验证周二（2026-07-21）的课程尽可能在 14:00-18:00
-      const tuesday_slots = result.scheduled.filter(s => s.date === '2026-07-21')
+      // 验证如果有 14:00 开始的时段，应优先选择
+      // 检查已排课程中，第一个 14:00 的时段应在非 14:00 时段之前
+      const first_14_slot = result.scheduled.find(s => s.start === '14:00')
+      const first_non_14_slot = result.scheduled.find(s => s.start !== '14:00')
 
-      // 如果周二有排课，应在优先时段内
-      for (const slot of tuesday_slots) {
-        const start_min = parseInt(slot.start.split(':')[0]) * 60 + parseInt(slot.start.split(':')[1])
-        const pref_start = 14 * 60
-        const pref_end = 18 * 60
-
-        // 时段应与优先时段相交
-        const in_preferred = start_min >= pref_start && start_min < pref_end
-        if (tuesday_slots.length > 0) {
-          // 至少部分在优先时段内
-          expect(in_preferred || slot.end <= '18:00').toBe(true)
-        }
+      if (first_14_slot && first_non_14_slot) {
+        // 比较位置：14:00 的应在更前面
+        const index_14 = result.scheduled.indexOf(first_14_slot)
+        const index_non_14 = result.scheduled.indexOf(first_non_14_slot)
+        expect(index_14).toBeLessThan(index_non_14)
       }
     })
 
@@ -421,6 +415,131 @@ describe('Greedy', () => {
 
       const result = course_schedule(request)
       expect(result.scheduled.length).toBe(3)
+    })
+
+    it('应保证同一学生每天最多排一次课', () => {
+      // 设置一个较小的日期范围，使得需要排课次数 > 可用天数
+      const student: Student = {
+        ...mock_student,
+        requirements: {
+          ...mock_student.requirements,
+          date_range: { start: '2026-07-20', end: '2026-07-22' }, // 仅 3 天
+          total_hours: 9, // 9 / 1.5 = 6 次课 > 3 天
+          lesson_duration: 1.5,
+          daily_rest: ['22:00', '23:00'] // 休息时间在工作时间之外，避免优先命中 student_rest
+        }
+      }
+
+      const course: Course = {
+        ...mock_course,
+        total_hours: 9
+      }
+
+      const request: ScheduleRequest = {
+        course,
+        student,
+        teacher: mock_teacher,
+        existing_slots: []
+      }
+
+      const result = course_schedule(request)
+
+      // 验证：同一学生的任意两 slot 的 date 必不同
+      const dates = result.scheduled.map(s => s.date)
+      const unique_dates = new Set(dates)
+      expect(unique_dates.size).toBe(dates.length)
+
+      // 验证：排不下的课时进入 conflicts，reason 为 student_daily_limit
+      expect(result.conflicts.length).toBeGreaterThan(0)
+      expect(result.conflicts[0].reason).toBe('student_daily_limit')
+    })
+
+    it('应生成正确数量的冲突（N 节排不下 → N 个 conflict）', () => {
+      // 设置一个极小的日期范围（仅 1 天），需要排多次课
+      const student: Student = {
+        ...mock_student,
+        requirements: {
+          ...mock_student.requirements,
+          date_range: { start: '2026-07-20', end: '2026-07-20' }, // 仅 1 天
+          total_hours: 6, // 6 / 1.5 = 4 次课，但只能排 1 次
+          lesson_duration: 1.5,
+          daily_rest: ['22:00', '23:00'] // 休息时间在工作时间之外
+        }
+      }
+
+      const course: Course = {
+        ...mock_course,
+        total_hours: 6
+      }
+
+      const request: ScheduleRequest = {
+        course,
+        student,
+        teacher: mock_teacher,
+        existing_slots: []
+      }
+
+      const result = course_schedule(request)
+
+      // 应排 4 次，只能排 1 次，产生 3 个冲突
+      expect(result.scheduled.length).toBe(1)
+      expect(result.conflicts.length).toBe(3)
+
+      // 所有冲突的 reason 应为 student_daily_limit
+      for (const conflict of result.conflicts) {
+        expect(conflict.reason).toBe('student_daily_limit')
+        expect(conflict.attempted_date).toBeDefined()
+        expect(conflict.attempted_start).toBeDefined()
+      }
+    })
+
+    it('应正确记录冲突的实际尝试位置', () => {
+      // 预先排一门课，使得后续排课受限
+      const occupied: ScheduleSlot[] = [
+        {
+          id: 'existing_1',
+          course_id: 'course_existing',
+          student_id: 'student_1',
+          date: '2026-07-20',
+          start: '09:00',
+          end: '10:30',
+          status: 'scheduled'
+        }
+      ]
+
+      // 设置需要排多次课
+      const student: Student = {
+        ...mock_student,
+        requirements: {
+          ...mock_student.requirements,
+          date_range: { start: '2026-07-20', end: '2026-07-20' }, // 仅 1 天
+          total_hours: 6, // 4 次课
+          lesson_duration: 1.5,
+          daily_rest: ['22:00', '23:00'] // 休息时间在工作时间之外
+        }
+      }
+
+      const course: Course = {
+        ...mock_course,
+        total_hours: 6
+      }
+
+      const request: ScheduleRequest = {
+        course,
+        student,
+        teacher: mock_teacher,
+        existing_slots: occupied
+      }
+
+      const result = course_schedule(request)
+
+      // 由于已有排课和每天一次约束，应产生冲突
+      expect(result.conflicts.length).toBeGreaterThan(0)
+
+      // 验证冲突记录了正确的尝试位置
+      const first_conflict = result.conflicts[0]
+      expect(first_conflict.attempted_date).toBe('2026-07-20')
+      expect(first_conflict.reason).toBe('student_daily_limit')
     })
   })
 })

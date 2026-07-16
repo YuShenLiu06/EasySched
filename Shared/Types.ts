@@ -16,11 +16,17 @@ export interface DateRange {
   end: string   // "2026-08-31"
 }
 
-// 一周内某天的时段（用于优先上课时段等）
+// 一周内某天的时段（保留以兼容其他模块）
 export interface DayTimeSlot {
   day: number   // 1=周一 ... 7=周日
   start: string // "14:00"
   end: string   // "18:00"
+}
+
+// 学生不可上课时间段
+export interface UnavailablePeriod {
+  date_range: DateRange           // 日期范围
+  time_range?: [string, string]   // 可选：每日时段范围，如 ["14:00", "18:00"]
 }
 
 // 教师默认值（首次引导填写，后续排课的默认依据）
@@ -35,9 +41,10 @@ export interface TeacherProfile {
 export interface StudentRequirement {
   date_range: DateRange
   daily_rest: [string, string]
-  total_hours: number            // 总课时数
-  lesson_duration: number        // 每次时长（小时），如 1.5
-  preferred_slots: DayTimeSlot[] // 优先上课时段（软约束）
+  total_hours: number                   // 总课时数
+  lesson_duration: number               // 每次时长（小时），如 1.5
+  preferred_start_hours: string[]       // 偏好开始时间（如 ["14:00", "19:00"]）
+  unavailable_periods: UnavailablePeriod[] // 不可上课时间段
 }
 
 // 学生
@@ -81,6 +88,8 @@ export type ConflictReason =
   | 'teacher_unavailable'   // 教师非工作日 / 非工作时间 / 休息时间
   | 'student_out_of_range'  // 学生日期范围外
   | 'student_rest'          // 学生休息时间
+  | 'student_daily_limit'   // 该学生当天已排课（每天仅一次）
+  | 'student_unavailable'   // 学生该时段不可上课
 
 // 冲突项
 export interface Conflict {

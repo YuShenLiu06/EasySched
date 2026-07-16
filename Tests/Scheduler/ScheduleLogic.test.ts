@@ -9,7 +9,8 @@ import {
   date_weekday,
   in_date_range,
   in_rest_overlap,
-  conflict_detect
+  conflict_detect,
+  is_unavailable
 } from '../../Shared/ScheduleLogic'
 import type { ScheduleSlot, TeacherProfile, Student } from '../../Shared/Types'
 
@@ -204,7 +205,8 @@ describe('ScheduleLogic', () => {
         daily_rest: ['18:00', '19:00'],
         total_hours: 10,
         lesson_duration: 1.5,
-        preferred_slots: []
+        preferred_start_hours: [],
+        unavailable_periods: []
       },
       created_at: '2026-07-16T00:00:00.000Z'
     }
@@ -360,6 +362,151 @@ describe('ScheduleLogic', () => {
         mock_student
       )
       expect(result).toBe(null)
+    })
+
+    it('应检测同学生同日不同时段（每天一次约束）', () => {
+      const occupied: ScheduleSlot[] = [
+        {
+          id: 'slot_1',
+          course_id: 'course_1',
+          student_id: 'student_1',
+          date: '2026-07-21',
+          start: '09:00',
+          end: '10:30',
+          status: 'scheduled'
+        }
+      ]
+
+      const result = conflict_detect(
+        // 同一天，不同时段（14:00-15:30），不与 09:00-10:30 时间重叠
+        { date: '2026-07-21', start: '14:00', end: '15:30', student_id: 'student_1' },
+        occupied,
+        mock_teacher,
+        mock_student
+      )
+      expect(result).toBe('student_daily_limit')
+    })
+
+    it('应检测学生不可上课（整日不可用）', () => {
+      const student: Student = {
+        ...mock_student,
+        requirements: {
+          ...mock_student.requirements,
+          unavailable_periods: [
+            { date_range: { start: '2026-07-21', end: '2026-07-21' } } // 整日不可用
+          ]
+        }
+      }
+
+      const result = conflict_detect(
+        { date: '2026-07-21', start: '09:00', end: '10:30', student_id: 'student_1' },
+        existing_slots,
+        mock_teacher,
+        student
+      )
+      expect(result).toBe('student_unavailable')
+    })
+
+    it('应检测学生不可上课（指定时段不可用）', () => {
+      const student: Student = {
+        ...mock_student,
+        requirements: {
+          ...mock_student.requirements,
+          unavailable_periods: [
+            {
+              date_range: { start: '2026-07-20', end: '2026-07-31' },
+              time_range: ['14:00', '18:00'] as [string, string] // 每日 14:00-18:00 不可用
+            }
+          ]
+        }
+      }
+
+      const result = conflict_detect(
+        { date: '2026-07-21', start: '15:00', end: '16:30', student_id: 'student_1' },
+        existing_slots,
+        mock_teacher,
+        student
+      )
+      expect(result).toBe('student_unavailable')
+    })
+
+    it('应允许学生在不可用时段之外上课', () => {
+      const student: Student = {
+        ...mock_student,
+        requirements: {
+          ...mock_student.requirements,
+          unavailable_periods: [
+            {
+              date_range: { start: '2026-07-20', end: '2026-07-31' },
+              time_range: ['14:00', '18:00'] as [string, string]
+            }
+          ]
+        }
+      }
+
+      const result = conflict_detect(
+        { date: '2026-07-21', start: '09:00', end: '10:30', student_id: 'student_1' },
+        existing_slots,
+        mock_teacher,
+        student
+      )
+      expect(result).toBe(null)
+    })
+  })
+
+  describe('is_unavailable', () => {
+    it('应检测整日不可用', () => {
+      const periods = [
+        { date_range: { start: '2026-07-21', end: '2026-07-21' } }
+      ]
+      expect(is_unavailable('2026-07-21', '09:00', '10:30', periods)).toBe(true)
+    })
+
+    it('应检测指定时段不可用', () => {
+      const periods = [
+        {
+          date_range: { start: '2026-07-20', end: '2026-07-31' },
+          time_range: ['14:00', '18:00'] as [string, string]
+        }
+      ]
+      expect(is_unavailable('2026-07-21', '15:00', '16:30', periods)).toBe(true)
+    })
+
+    it('应允许时段与不可用时段不相交', () => {
+      const periods = [
+        {
+          date_range: { start: '2026-07-20', end: '2026-07-31' },
+          time_range: ['14:00', '18:00'] as [string, string]
+        }
+      ]
+      expect(is_unavailable('2026-07-21', '09:00', '10:30', periods)).toBe(false)
+    })
+
+    it('应处理空不可用列表', () => {
+      expect(is_unavailable('2026-07-21', '09:00', '10:30', [])).toBe(false)
+    })
+
+    it('应检测日期不在不可用范围内', () => {
+      const periods = [
+        {
+          date_range: { start: '2026-07-25', end: '2026-07-26' },
+          time_range: ['14:00', '18:00'] as [string, string]
+        }
+      ]
+      expect(is_unavailable('2026-07-21', '15:00', '16:30', periods)).toBe(false)
+    })
+
+    it('应检测时段边界相交（左闭右开）', () => {
+      const periods = [
+        {
+          date_range: { start: '2026-07-20', end: '2026-07-31' },
+          time_range: ['14:00', '18:00'] as [string, string]
+        }
+      ]
+      // 18:00 正好是结束时间，左闭右开不相交
+      expect(is_unavailable('2026-07-21', '18:00', '19:30', periods)).toBe(false)
+      // 13:59 相交
+      expect(is_unavailable('2026-07-21', '13:00', '14:01', periods)).toBe(true)
     })
   })
 })

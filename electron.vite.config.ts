@@ -24,6 +24,10 @@ export default defineConfig({
   },
   renderer: {
     root: resolve(__dirname, 'Renderer'),
+    server: {
+      port: 5700, // 固定端口，便于浏览器打开 http://localhost:5700 调试 UI
+      strictPort: true // 端口被占时报错而非换端口，确保地址固定
+    },
     build: {
       rollupOptions: {
         input: { index: resolve(__dirname, 'Renderer/index.html') }

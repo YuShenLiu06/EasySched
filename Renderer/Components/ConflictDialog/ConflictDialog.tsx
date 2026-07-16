@@ -17,7 +17,9 @@ export function ConflictDialog({ result, on_abandon, on_stage }: ConflictDialogP
     teacher_overlap: '教师已有课程安排',
     teacher_unavailable: '教师非工作时间',
     student_out_of_range: '超出学生日期范围',
-    student_rest: '学生休息时间'
+    student_rest: '学生休息时间',
+    student_daily_limit: '该学生当天已排课（每天仅一次）',
+    student_unavailable: '学生该时段不可上课'
   }
 
   // 按学生分组冲突

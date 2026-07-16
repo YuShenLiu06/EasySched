@@ -1,0 +1,17 @@
+diff --git a/node_modules/@event-calendar/core/dist/index.js b/node_modules/@event-calendar/core/dist/index.js
+index 4073f11..3f45614 100644
+--- a/node_modules/@event-calendar/core/dist/index.js
++++ b/node_modules/@event-calendar/core/dist/index.js
+@@ -3105,6 +3105,12 @@ function Action($$anchor, $$props) {
+                 $.store_mutate(_iEvents, $.untrack($_iEvents)[0] = copyIEventData($_iEvents()[0], event), $.untrack($_iEvents));
+                 break;
+               }
++              // [EasySched patch] dragConstraint 返回 {start,end} 修正位置对象时,
++              // 用它替换 candidate,实现拖拽边界 clamp(贴边)而非弹回原位。
++              // 向后兼容:result 为 true/false 时本分支不生效。
++              if (result !== true && result && typeof result === 'object') {
++                candidate = copyIEventData(candidate, result);
++              }
+             }
+             $.store_mutate(_iEvents, $.untrack($_iEvents)[0] = copyIEventData($_iEvents()[0], candidate), $.untrack($_iEvents));
+           } while (0);

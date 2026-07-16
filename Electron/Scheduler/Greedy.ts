@@ -1,7 +1,7 @@
 // 贪心排课引擎
 // 无 electron 或 fs 依赖，保持可被测试
 
-import type { ScheduleRequest, ScheduleResult, ScheduleSlot, Conflict } from '../../Shared/Types'
+import type { ScheduleRequest, ScheduleResult, ScheduleSlot, Conflict, ConflictReason } from '../../Shared/Types'
 import { conflict_detect, time_to_minutes, minutes_to_time, date_weekday, time_overlap } from '../../Shared/ScheduleLogic'
 
 /**
@@ -32,12 +32,16 @@ export function course_schedule(request: ScheduleRequest): ScheduleResult {
     course.student_id
   )
 
-  // 排序候选：优先时段优先，然后按日期+时间升序
-  sort_candidates(candidates, student.requirements.preferred_slots)
+  // 排序候选：偏好开始时间优先，然后按日期+时间升序
+  sort_candidates(candidates, student.requirements.preferred_start_hours ?? [])
 
   // 逐个安排 required_slots 个课程
   for (let i = 0; i < required_slots; i++) {
     let scheduled_this_round = false
+    let last_reason: ConflictReason | null = null
+    let last_candidate: CandidateSlot | undefined
+    // 命中"每天一次"约束的候选（排不下时最贴切的结构性归因）
+    let daily_limit_candidate: CandidateSlot | undefined
 
     // 在候选中找首个无冲突的时段
     for (const candidate of candidates) {
@@ -47,6 +51,16 @@ export function course_schedule(request: ScheduleRequest): ScheduleResult {
         teacher,
         student
       )
+
+      if (conflict_reason !== null) {
+        // 记录最后一个冲突原因和候选时段
+        last_reason = conflict_reason
+        last_candidate = candidate
+        // 记录首个命中"每天一次"约束的候选，用于排不下时的优先归因
+        if (conflict_reason === 'student_daily_limit' && !daily_limit_candidate) {
+          daily_limit_candidate = candidate
+        }
+      }
 
       if (conflict_reason === null) {
         // 无冲突，占用此时段
@@ -76,14 +90,20 @@ export function course_schedule(request: ScheduleRequest): ScheduleResult {
 
     if (!scheduled_this_round) {
       // 找不到无冲突时段，记录冲突
+      // 排不下时优先归因于"每天一次"约束（最能解释"为何排不下"），
+      // 否则使用最后一个候选的实际冲突原因，最终兜底为 teacher_overlap
+      const reason: ConflictReason = daily_limit_candidate
+        ? 'student_daily_limit'
+        : (last_reason ?? 'teacher_overlap')
+      const attempted = daily_limit_candidate ?? last_candidate
       conflicts.push({
         course_id: course.id,
         student_id: student.id,
-        reason: 'teacher_overlap', // 兜底原因
-        attempted_date: candidates[0]?.date,
-        attempted_start: candidates[0]?.start
+        reason,
+        attempted_date: attempted?.date,
+        attempted_start: attempted?.start
       })
-      break
+      // 不 break，让循环继续，使 N 节排不下 → N 个 conflict
     }
   }
 
@@ -167,16 +187,16 @@ function generate_candidates(
 
 /**
  * 对候选时段排序
- * 命中学生优先时段的优先，然后按日期+时间升序
+ * 命中学生偏好开始时间的优先，然后按日期+时间升序
  */
 function sort_candidates(
   candidates: CandidateSlot[],
-  preferred_slots: { day: number; start: string; end: string }[]
+  preferred_start_hours: string[]
 ): void {
   candidates.sort((a, b) => {
-    // 检查是否命中优先时段
-    const a_preferred = is_preferred_slot(a, preferred_slots)
-    const b_preferred = is_preferred_slot(b, preferred_slots)
+    // 检查是否命中偏好开始时间
+    const a_preferred = is_preferred_slot(a, preferred_start_hours)
+    const b_preferred = is_preferred_slot(b, preferred_start_hours)
 
     if (a_preferred && !b_preferred) {
       return -1 // a 优先
@@ -194,22 +214,14 @@ function sort_candidates(
 }
 
 /**
- * 检测时段是否命中学生优先时段
+ * 检测时段是否命中学生偏好开始时间
+ * @param slot - 时段
+ * @param preferred_start_hours - 偏好开始时间列表，如 ["14:00", "19:00"]
+ * @returns 是否命中偏好时间
  */
 function is_preferred_slot(
   slot: { date: string; start: string; end: string },
-  preferred_slots: { day: number; start: string; end: string }[]
+  preferred_start_hours: string[]
 ): boolean {
-  const weekday = date_weekday(slot.date)
-
-  for (const preferred of preferred_slots) {
-    if (preferred.day === weekday) {
-      // 检测时段与优先时段相交
-      if (time_overlap(slot.start, slot.end, preferred.start, preferred.end)) {
-        return true
-      }
-    }
-  }
-
-  return false
+  return preferred_start_hours.includes(slot.start)
 }
