@@ -11,6 +11,7 @@ import { overlap_detect, time_to_minutes, minutes_to_time } from '@shared/Schedu
 import type { ScheduleSlot } from '@shared/Types'
 import { MiniCalendar } from '@renderer/Components/MiniCalendar/MiniCalendar'
 import { StagingTray } from '@renderer/Components/StagingTray/StagingTray'
+import { ConflictBadge } from '@renderer/Components/ConflictBadge/ConflictBadge'
 import { DeleteZone } from '@renderer/Components/DeleteZone/DeleteZone'
 import { DragConflictDialog } from '@renderer/Components/DragConflictDialog/DragConflictDialog'
 import { StudentDetail } from '@renderer/Components/StudentDetail/StudentDetail'
@@ -43,6 +44,22 @@ export function MainSchedule() {
     () => slots_to_events(slot_list, student_list),
     [slot_list, student_list]
   )
+
+  // 未解决冲突：暂存区中 status==='conflict' 的卡（排课算法无法安排、待人工合并）。
+  // 计数由 staged_list 派生，无需持久状态；冲突卡经 on_calendar_drop 合法落定后
+  // 经 staged_to_slot 变 'scheduled' 离开暂存 → 计数自减 → 归零则徽标消失（报警解除）。
+  const conflict_slots = useMemo(
+    () => staged_list.filter(s => s.status === 'conflict'),
+    [staged_list]
+  )
+  const [active_conflict_index, set_active_conflict_index] = useState(0)
+  const active_conflict_id = conflict_slots.length > 0
+    ? conflict_slots[Math.min(active_conflict_index, conflict_slots.length - 1)].id
+    : null
+  const shift_conflict = (delta: number): void => {
+    if (conflict_slots.length === 0) return
+    set_active_conflict_index(i => (i + delta + conflict_slots.length) % conflict_slots.length)
+  }
 
   // 本地视图状态
   const [current_date, set_current_date] = useState<string>(
@@ -273,6 +290,12 @@ export function MainSchedule() {
 
   return (
     <div className="app">
+      <ConflictBadge
+        count={conflict_slots.length}
+        active_index={active_conflict_index}
+        on_prev={() => shift_conflict(-1)}
+        on_next={() => shift_conflict(1)}
+      />
       <header className="app-header">
         <button
           type="button"
@@ -375,6 +398,7 @@ export function MainSchedule() {
             staged_slots={staged_list}
             students={student_list}
             is_over={hover_staging}
+            active_conflict_id={active_conflict_id}
           />
         </aside>
       </main>

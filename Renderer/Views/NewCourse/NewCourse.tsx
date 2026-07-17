@@ -225,7 +225,7 @@ export function NewCourse({ open, on_close }: NewCourseProps) {
         date: conflict.attempted_date || '',
         start: conflict.attempted_start || '',
         end,
-        status: 'staged'
+        status: 'conflict'
       })
     }
 

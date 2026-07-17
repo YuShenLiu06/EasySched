@@ -513,6 +513,84 @@
   font-family: 'IBM Plex Mono', monospace;
   font-size: var(--fs-xs);
 }
+/* 冲突暂存卡:排课算法无法安排的项,朱砂红框 + 软红底(复用 --vermilion token),
+   与手动从网格移入的普通暂存卡区分。 */
+.staging-card--conflict {
+  border-left-color: var(--vermilion);
+  background: var(--vermilion-soft);
+}
+.staging-card--conflict:hover {
+  background: var(--vermilion-soft);
+}
+.staging-card--conflict.is-active {
+  /* 右上角徽标 ‹ › 激活的当前冲突卡:朱砂聚焦环 */
+  box-shadow: 0 0 0 2px var(--vermilion);
+}
+.staging-card-meta {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--vermilion);
+  color: #fff;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: var(--fs-xs);
+}
+
+/* ============================================================================
+ * 冲突徽标(右上角,VSCode 合并冲突编辑器风格)
+ * 暂存区存在未解决冲突时出现;提供计数 + 上/下一个切换;全部合并后消失。
+ * ============================================================================ */
+.conflict-badge {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: var(--vermilion-soft);
+  border: 1px solid var(--vermilion);
+  color: var(--vermilion);
+  font-size: var(--fs-sm);
+  box-shadow: var(--shadow-sm);
+}
+.conflict-badge-count {
+  font-weight: 600;
+}
+.conflict-badge-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: 1px solid var(--vermilion);
+}
+.conflict-badge-btn {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--vermilion);
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+}
+.conflict-badge-btn:hover {
+  background: var(--vermilion);
+  color: #fff;
+}
+.conflict-badge-pos {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: var(--fs-xs);
+  min-width: 32px;
+  text-align: center;
+}
 
 /* ============================================================================
  * 调试面板(可折叠,默认收起,弱化视觉避免抢戏)
