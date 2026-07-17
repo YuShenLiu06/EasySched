@@ -535,6 +535,11 @@
   font-family: 'IBM Plex Mono', monospace;
   font-size: var(--fs-xs);
 }
+/* 网格冲突卡：排课算法无法安排的课在原位标红（朱砂描边 + 软红辉光），徽标 ‹ › 自动定位逐个解决 */
+.el-card--conflict {
+  border: 2px solid var(--vermilion);
+  box-shadow: 0 0 0 3px var(--vermilion-soft);
+}
 
 /* ============================================================================
  * 冲突徽标(右上角,VSCode 合并冲突编辑器风格)

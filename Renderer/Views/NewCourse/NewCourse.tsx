@@ -233,8 +233,8 @@ export function NewCourse({ open, on_close }: NewCourseProps) {
     await ipc.student_save(pending_student)
     await ipc.course_save(pending_course)
 
-    // 保存暂存卡片
-    await ipc.staged_save_many(conflict_slots)
+    // 冲突卡：在网格原位标红（status:'conflict'），由徽标导航逐个解决（非暂存区）
+    await ipc.slot_save_many(conflict_slots)
     // 保存无冲突的排课
     await ipc.slot_save_many(schedule_result.scheduled)
 

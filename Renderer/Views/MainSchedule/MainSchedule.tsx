@@ -45,20 +45,21 @@ export function MainSchedule() {
     [slot_list, student_list]
   )
 
-  // 未解决冲突：暂存区中 status==='conflict' 的卡（排课算法无法安排、待人工合并）。
-  // 计数由 staged_list 派生，无需持久状态；冲突卡经 on_calendar_drop 合法落定后
-  // 经 staged_to_slot 变 'scheduled' 离开暂存 → 计数自减 → 归零则徽标消失（报警解除）。
+  // 未解决冲突：网格上 status==='conflict' 的卡（排课算法无法安排、在原位标红待解决）。
+  // 计数由 slot_list 派生；冲突卡经 on_event_drop 拖到合法空位 → apply_change 变 'scheduled'
+  // → 离开冲突集 → 计数自减 → 归零则徽标消失（报警解除）。
   const conflict_slots = useMemo(
-    () => staged_list.filter(s => s.status === 'conflict'),
-    [staged_list]
+    () => slot_list.filter(s => s.status === 'conflict'),
+    [slot_list]
   )
   const [active_conflict_index, set_active_conflict_index] = useState(0)
-  const active_conflict_id = conflict_slots.length > 0
-    ? conflict_slots[Math.min(active_conflict_index, conflict_slots.length - 1)].id
-    : null
   const shift_conflict = (delta: number): void => {
     if (conflict_slots.length === 0) return
-    set_active_conflict_index(i => (i + delta + conflict_slots.length) % conflict_slots.length)
+    const next = (active_conflict_index + delta + conflict_slots.length) % conflict_slots.length
+    set_active_conflict_index(next)
+    // 自动定位：切到冲突卡所在周（工作时段整屏可见，冲突格进入视口）
+    const target = conflict_slots[next]
+    if (target) set_current_date(target.date)
   }
 
   // 本地视图状态
@@ -398,7 +399,6 @@ export function MainSchedule() {
             staged_slots={staged_list}
             students={student_list}
             is_over={hover_staging}
-            active_conflict_id={active_conflict_id}
           />
         </aside>
       </main>

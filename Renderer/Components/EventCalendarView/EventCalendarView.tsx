@@ -62,15 +62,17 @@ interface Props {
 
 // 卡片自定义渲染：时间区间 + 学生名·时长（title 已含）
 function render_card(info: {
-  event: { start: Date; end: Date; title: string; backgroundColor: string }
+  event: { start: Date; end: Date; title: string; backgroundColor: string; extendedProps?: { slot?: ScheduleSlot } }
 }) {
   const { event } = info
   const fmt = (d: Date) =>
     `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
   const time_text = `${fmt(event.start)}–${fmt(event.end)}`
+  // 排课算法无法安排的冲突卡：在网格原位标红（status==='conflict'），供徽标导航逐个解决
+  const conflict_cls = event.extendedProps?.slot?.status === 'conflict' ? ' el-card--conflict' : ''
   return {
     html: `
-      <div class="el-card" style="background:${event.backgroundColor}">
+      <div class="el-card${conflict_cls}" style="background:${event.backgroundColor}">
         <div class="el-card-time">${time_text}</div>
         <div class="el-card-title">${event.title}</div>
       </div>`,
