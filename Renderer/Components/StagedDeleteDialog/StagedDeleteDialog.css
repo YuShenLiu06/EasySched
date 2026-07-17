@@ -1,0 +1,106 @@
+/* 暂存卡删除数量弹窗：沿用设计语言 §5.5（同 Preferences / AddSingleLesson），自包含。 */
+
+.sdd-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(31, 27, 22, 0.45);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1100; /* 高于暂存区删除触发的删除区(1000 量级) */
+}
+
+.sdd-dialog {
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  width: 90%;
+  max-width: 380px;
+  box-shadow: var(--shadow-pop);
+}
+
+.sdd-header {
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.sdd-header h3 {
+  margin: 0;
+  font-family: 'Fraunces', 'Noto Serif SC', serif;
+  font-optical-sizing: auto;
+  font-size: var(--fs-h1);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sdd-body {
+  padding: 18px 20px;
+}
+.sdd-text {
+  margin: 0 0 14px;
+  color: var(--ink-2);
+  font-size: var(--fs-body);
+}
+.sdd-text b {
+  color: var(--vermilion);
+}
+
+.sdd-stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.sdd-step {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: var(--r-sm);
+}
+.sdd-step:hover:not(:disabled) {
+  background: var(--paper-2);
+}
+.sdd-step:disabled {
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+.sdd-stepper input {
+  flex: 1;
+  text-align: center;
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+.sdd-all {
+  width: 100%;
+  padding: 7px 10px;
+  background: var(--vermilion-soft);
+  border: 1px solid var(--vermilion);
+  color: var(--vermilion);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+}
+.sdd-all:hover {
+  background: var(--vermilion);
+  color: #fff;
+}
+
+.sdd-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+}
+.sdd-footer .btn-primary {
+  padding: 8px 22px;
+}
+.sdd-footer .btn-ghost {
+  padding: 8px 20px;
+}

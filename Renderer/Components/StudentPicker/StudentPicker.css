@@ -1,0 +1,72 @@
+/* 学生选择器：姓名输入 + 联想下拉。复用全局 input 基线，仅叠加下拉与徽标。 */
+
+.student-picker {
+  position: relative;
+}
+
+.student-picker-input {
+  width: 100%;
+}
+
+/* 选中已有学生时输入框右侧留出徽标空间 */
+.student-picker.has-badge .student-picker-input {
+  padding-right: 52px;
+}
+
+.student-picker-badge {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  padding: 2px 8px;
+  background: var(--indigo-soft);
+  color: var(--indigo-deep);
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.student-picker-list {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  right: 0;
+  z-index: 30;
+  max-height: 240px;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-md);
+}
+
+.student-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  cursor: pointer;
+  transition: background 0.1s var(--ease);
+}
+
+.student-picker-item.is-active {
+  background: var(--paper-2);
+}
+
+.student-picker-name {
+  color: var(--ink);
+}
+
+.student-picker-contact {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+.student-picker-empty {
+  padding: 7px 10px;
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}

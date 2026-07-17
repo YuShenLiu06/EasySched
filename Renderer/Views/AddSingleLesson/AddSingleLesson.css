@@ -1,0 +1,119 @@
+/* 新增单节课程弹窗：沿用设计语言 §5.5 弹窗（同 Preferences / NewCourse），自包含、仅消费 token。 */
+
+.asl-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(31, 27, 22, 0.45);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.asl-dialog {
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  width: 90%;
+  max-width: 460px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: var(--shadow-pop);
+}
+
+.asl-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  padding: 0;
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: none;
+  font-size: 24px;
+  line-height: 1;
+  color: var(--ink-3);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-sm);
+}
+.asl-close:hover {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+.asl-header {
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.asl-header h3 {
+  margin: 0;
+  font-family: 'Fraunces', 'Noto Serif SC', serif;
+  font-optical-sizing: auto;
+  font-size: var(--fs-h1);
+  font-weight: 600;
+  color: var(--ink);
+}
+.asl-sub {
+  margin: 4px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+}
+
+.asl-body {
+  padding: 18px 20px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.asl-group {
+  margin-bottom: 16px;
+}
+.asl-group:last-child {
+  margin-bottom: 0;
+}
+.asl-label {
+  display: block;
+  margin-bottom: 5px;
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+.asl-group input,
+.asl-group select {
+  width: 100%;
+}
+
+.asl-contact {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.asl-contact select,
+.asl-contact input {
+  flex: 1;
+}
+
+.asl-hint {
+  margin: 6px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+}
+
+.asl-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+}
+.asl-footer .btn-primary {
+  padding: 8px 22px;
+}
+.asl-footer .btn-ghost {
+  padding: 8px 20px;
+}

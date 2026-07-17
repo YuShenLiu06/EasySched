@@ -63,6 +63,7 @@ export interface Course {
   total_hours: number
   lesson_duration: number
   // 引擎据此算需排次数：required_slots = round(total_hours / lesson_duration)
+  kind?: 'course' | 'single' // 缺省视为 'course'（多节）；'single' = 单节课程（不走引擎，直接落暂存）
   note?: string
   created_at: string
 }

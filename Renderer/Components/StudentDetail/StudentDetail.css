@@ -175,8 +175,50 @@
   color: var(--ink);
   font-weight: 600;
   min-width: 100px;
+  /* format_date_list 跨月时用 "\n" 分隔各月（如 "7月 30、31\n8月 02、05"），
+     pre-line 让换行生效；单月单行不受影响。 */
+  white-space: pre-line;
+  line-height: 1.4;
 }
 .slot-time {
   color: var(--ink-2);
   font-family: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+/* 本节课程面板：点击卡片时置于详情弹窗顶部，--paper-2 底 + 靛蓝左边条表"被选中卡片"语义 */
+.slot-context {
+  margin-bottom: 24px;
+  padding: 12px 14px;
+  background: var(--paper-2);
+  border-left: 3px solid var(--indigo);
+  border-radius: var(--r-md);
+}
+.slot-context-hint {
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--ink-3);
+  margin-left: 4px;
+}
+.slot-context-when {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+.slot-context-when .mono {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+}
+.slot-context-meta {
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+.slot-context-meta .num {
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  color: var(--ink);
+}
+.slot-context-note {
+  margin-top: 6px;
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
 }
