@@ -1,6 +1,6 @@
 {
   "name": "easysched",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "EasySched 个人教师排课桌面应用",
   "main": "out/main/index.js",
   "author": "EasySched",
