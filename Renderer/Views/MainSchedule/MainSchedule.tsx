@@ -40,24 +40,34 @@ export function MainSchedule() {
 
   const { work_start, work_end } = work_start_end(teacher)
 
-  const events = useMemo(
-    () => slots_to_events(slot_list, student_list),
-    [slot_list, student_list]
+  // 未解决冲突：暂存区中 status==='conflict' 的卡（排课算法无法安排、待人工合并）。
+  // 卡片本身在暂存区（红框）；其在网格的尝试时段以「背景事件」标红（不渲染成堆叠卡片）。
+  const conflict_slots = useMemo(
+    () => staged_list.filter(s => s.status === 'conflict'),
+    [staged_list]
   )
 
-  // 未解决冲突：网格上 status==='conflict' 的卡（排课算法无法安排、在原位标红待解决）。
-  // 计数由 slot_list 派生；冲突卡经 on_event_drop 拖到合法空位 → apply_change 变 'scheduled'
-  // → 离开冲突集 → 计数自减 → 归零则徽标消失（报警解除）。
-  const conflict_slots = useMemo(
-    () => slot_list.filter(s => s.status === 'conflict'),
-    [slot_list]
-  )
+  const events = useMemo(() => {
+    const normal = slots_to_events(slot_list, student_list)
+    // 冲突网格红标：暂存区冲突卡的尝试时段 → 背景事件，在网格原位标红（不折叠/堆叠成卡）
+    const conflict_bg = conflict_slots
+      .filter(c => c.date && c.start && c.end)
+      .map(c => ({
+        id: `bg-${c.id}`,
+        start: `${c.date} ${c.start}:00`,
+        end: `${c.date} ${c.end}:00`,
+        display: 'background' as const,
+        backgroundColor: '#f6e3df'
+      }))
+    return [...normal, ...conflict_bg]
+  }, [slot_list, student_list, conflict_slots])
+
   const [active_conflict_index, set_active_conflict_index] = useState(0)
   const shift_conflict = (delta: number): void => {
     if (conflict_slots.length === 0) return
     const next = (active_conflict_index + delta + conflict_slots.length) % conflict_slots.length
     set_active_conflict_index(next)
-    // 自动定位：切到冲突卡所在周（工作时段整屏可见，冲突格进入视口）
+    // 自动定位：切到冲突所在周（背景红标 + 工作时段整屏可见即定位到冲突格）
     const target = conflict_slots[next]
     if (target) set_current_date(target.date)
   }

@@ -6,9 +6,10 @@ export interface EcEvent {
   id: string
   start: string // '2026-07-20 14:00:00'（库支持空格分隔 ISO，本地时间）
   end: string
-  title: string
-  backgroundColor: string
-  extendedProps: { slot: ScheduleSlot }
+  title?: string
+  backgroundColor?: string
+  display?: 'background' | 'auto' // 'background' = 网格背景标红（不渲染成卡片、不堆叠）
+  extendedProps?: { slot: ScheduleSlot }
 }
 
 // 不同学生用不同"墨水"色，便于肉眼区分（温暖教务手账色系，迁移自 ScheduleLab Docs/设计语言.md）
