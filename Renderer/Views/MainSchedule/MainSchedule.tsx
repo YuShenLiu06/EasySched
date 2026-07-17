@@ -36,6 +36,7 @@ export function MainSchedule() {
     new_course_open,
     set_new_course_open,
     set_selected_student_id,
+    set_selected_slot_id,
     slot_save,
     slot_delete,
     slot_to_staged,
@@ -400,7 +401,10 @@ export function MainSchedule() {
               on_event_drop,
               on_event_resize,
               on_event_drag_start,
-              on_event_click: (slot) => set_selected_student_id(slot.student_id)
+              on_event_click: (slot) => {
+                set_selected_slot_id(slot.id)
+                set_selected_student_id(slot.student_id)
+              }
             }}
             work_start={work_start}
             work_end={work_end}
