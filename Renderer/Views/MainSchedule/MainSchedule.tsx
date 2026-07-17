@@ -35,7 +35,8 @@ export function MainSchedule() {
     slot_save,
     slot_delete,
     slot_to_staged,
-    staged_to_slot
+    staged_to_slot,
+    staged_delete
   } = use_store()
 
   const { work_start, work_end } = work_start_end(teacher)
@@ -47,30 +48,87 @@ export function MainSchedule() {
     [staged_list]
   )
 
+  // 焦点冲突（徽标 ‹ › 当前定位）：在 events memo 之前算出，供 memo 给对应背景事件
+  // 挂 --active 类（加粗+脉冲）。index 越界时 clamp（冲突被解决后计数下降）。
+  const [active_conflict_index, set_active_conflict_index] = useState(0)
+  const clamped_active_index = conflict_slots.length === 0
+    ? 0
+    : Math.min(Math.max(active_conflict_index, 0), conflict_slots.length - 1)
+  const active_conflict = conflict_slots[clamped_active_index]
+  const active_cell_key = active_conflict?.date && active_conflict?.start
+    ? `${active_conflict.date}|${active_conflict.start}`
+    : null
+  const active_conflict_id = active_conflict?.id ?? null
+
   const events = useMemo(() => {
     const normal = slots_to_events(slot_list, student_list)
-    // 冲突网格红标：暂存区冲突卡的尝试时段 → 背景事件，在网格原位标红（不折叠/堆叠成卡）
+    // 冲突网格红标：暂存区冲突卡的尝试时段 → 背景事件（display:'background'），
+    // 整格铺红、不折叠成卡片。多张冲突卡可能指向同一格（贪心每轮记同一 last_candidate），
+    // 按 date|start|end 去重，每格只渲染一个标记。焦点格的背景事件挂 --active 类。
+    const active_dedup_key = active_conflict?.date && active_conflict?.start && active_conflict?.end
+      ? `${active_conflict.date}|${active_conflict.start}|${active_conflict.end}`
+      : null
+    const seen_cell = new Set<string>()
     const conflict_bg = conflict_slots
-      .filter(c => c.date && c.start && c.end)
-      .map(c => ({
-        id: `bg-${c.id}`,
-        start: `${c.date} ${c.start}:00`,
-        end: `${c.date} ${c.end}:00`,
-        display: 'background' as const,
-        backgroundColor: '#f6e3df'
-      }))
+      .filter(c => {
+        if (!c.date || !c.start || !c.end) return false
+        const key = `${c.date}|${c.start}|${c.end}`
+        if (seen_cell.has(key)) return false
+        seen_cell.add(key)
+        return true
+      })
+      .map(c => {
+        const key = `${c.date}|${c.start}|${c.end}`
+        const is_active = key === active_dedup_key
+        return {
+          id: `bg-${c.id}`,
+          start: `${c.date} ${c.start}:00`,
+          end: `${c.date} ${c.end}:00`,
+          display: 'background' as const,
+          backgroundColor: 'transparent',
+          ...(is_active ? { classNames: 'ec-bg-event--active' } : {})
+        }
+      })
     return [...normal, ...conflict_bg]
-  }, [slot_list, student_list, conflict_slots])
+  }, [slot_list, student_list, conflict_slots, active_conflict])
 
-  const [active_conflict_index, set_active_conflict_index] = useState(0)
   const shift_conflict = (delta: number): void => {
     if (conflict_slots.length === 0) return
     const next = (active_conflict_index + delta + conflict_slots.length) % conflict_slots.length
     set_active_conflict_index(next)
     // 自动定位：切到冲突所在周（背景红标 + 工作时段整屏可见即定位到冲突格）
     const target = conflict_slots[next]
-    if (target) set_current_date(target.date)
+    if (target?.date) set_current_date(target.date)
   }
+
+  // 放弃当前焦点冲突卡：从暂存区删除 → 其网格红标随 conflict_slots 重算自动消失。
+  // index 不变，clamp 后自然指向"下一个"冲突（被删项之后前移）。
+  const abandon_active = async (): Promise<void> => {
+    if (!active_conflict_id) return
+    await staged_delete(active_conflict_id)
+  }
+
+  // 放弃全部冲突卡：逐个 staged_delete（保持 ipc→state 顺序一致）。
+  const abandon_all = async (): Promise<void> => {
+    for (const slot of conflict_slots) {
+      await staged_delete(slot.id)
+    }
+  }
+
+  // 冲突存在时自动定位到首个冲突所在周（仅一次）：日历默认停在"今天"，
+  // 而冲突尝试位常在未来某周，用户看不到红标。NewCourse 存入暂存后 window.location.reload()
+  // 重挂载，guard 随之重置 → 新一批冲突也会自动定位。
+  const did_auto_locate_ref = useRef(false)
+  useEffect(() => {
+    if (did_auto_locate_ref.current) return
+    const first = conflict_slots[0]
+    if (first?.date) {
+      did_auto_locate_ref.current = true
+      set_active_conflict_index(0)
+      set_current_date(first.date)
+    }
+  }, [conflict_slots])
+
 
   // 本地视图状态
   const [current_date, set_current_date] = useState<string>(
@@ -306,6 +364,8 @@ export function MainSchedule() {
         active_index={active_conflict_index}
         on_prev={() => shift_conflict(-1)}
         on_next={() => shift_conflict(1)}
+        on_abandon={() => void abandon_active()}
+        on_abandon_all={() => void abandon_all()}
       />
       <header className="app-header">
         <button
@@ -390,6 +450,7 @@ export function MainSchedule() {
             work_end={work_end}
             on_calendar_drag_over={on_calendar_drag_over}
             on_calendar_drop={on_calendar_drop}
+            bg_active_cell_key={active_cell_key}
           />
           <DeleteZone
             is_over={hover_delete}
@@ -409,6 +470,7 @@ export function MainSchedule() {
             staged_slots={staged_list}
             students={student_list}
             is_over={hover_staging}
+            active_conflict_id={active_conflict_id}
           />
         </aside>
       </main>
