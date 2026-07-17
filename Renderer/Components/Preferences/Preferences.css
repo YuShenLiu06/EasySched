@@ -1,0 +1,132 @@
+/* 偏好设置模态:温暖教务手账风(设计语言 §5.5,同 DragConflictDialog 语言)
+   遮罩 + paper 卡 + Fraunces 标题 + token 化表单 + workday chip + 靛蓝主按钮。 */
+
+.pref-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(31, 27, 22, 0.45);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  animation: pref-fade 0.18s var(--ease) both;
+}
+@keyframes pref-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.pref-dialog {
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  width: 92%;
+  max-width: 460px;
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  animation: pref-pop 0.22s var(--ease) both;
+}
+@keyframes pref-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* 右上关闭按钮 */
+.pref-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 20px;
+  line-height: 1;
+  border-radius: var(--r-sm);
+  transition: background 0.12s var(--ease), color 0.12s var(--ease);
+}
+.pref-close:hover {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+.pref-header {
+  padding: 18px 20px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.pref-header h3 {
+  margin: 0;
+  font-family: 'Fraunces', 'Noto Serif SC', serif;
+  font-optical-sizing: auto;
+  font-size: var(--fs-h1);
+  font-weight: 600;
+  color: var(--ink);
+}
+.pref-sub {
+  margin: 4px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-3);
+}
+
+.pref-body {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.pref-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pref-label {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+/* 工作日 chip:容器布局(chip 本身见全局 .day-chip) */
+.pref-workdays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 时段范围:两个 time 输入 + 等宽对齐 */
+.pref-time-range {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pref-time-range input {
+  flex: 1;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+}
+.pref-time-sep {
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+.pref-footer {
+  padding: 12px 20px 16px;
+  display: flex;
+  justify-content: flex-end;
+}
+.pref-footer .btn-primary {
+  min-width: 96px;
+}

@@ -1,85 +1,7 @@
 /* ============================================================================
- * EasySched ScheduleLab · 温暖教务手账设计语言
- * 设计 token 详见 Docs/设计语言.md
- * 奶油纸底 · 墨黑文字 · 靛蓝主交互 · 赭琥珀辅色 · 朱砂警示 · 衬线标题 · 等宽数字
+ * 主排课界面 · 布局与组件样式
+ * 设计 token / 基础元素 / 入场动效 / 减少动态 均见全局 Styles.css(单一来源);此处只消费。
  * ============================================================================ */
-
-:root {
-  /* 纸 / 墨 */
-  --paper: #fbf7f0; /* 奶油纸底(app 背景) */
-  --paper-2: #f4efe5; /* 次级面板 / 调试面板 */
-  --panel: #ffffff; /* 白色面板(浮于奶油底) */
-  --ink: #1f1b16; /* 主文字(墨) */
-  --ink-2: #5c544a; /* 次级文字 */
-  --ink-3: #8a8275; /* muted / 占位 / 时间轴 */
-  --line: #e6dfd2; /* 分割线 / 边框 / 网格线 */
-
-  /* 主交互 · 辅色 · 警示 */
-  --indigo: #2c5f8d;
-  --indigo-deep: #234b6e;
-  --indigo-soft: #e4edf5;
-  --amber: #b8763e;
-  --amber-soft: #f5ebdd;
-  --vermilion: #b23a2e;
-  --vermilion-soft: #f6e3df;
-
-  /* 字号 */
-  --fs-display: 22px;
-  --fs-h1: 16px;
-  --fs-body: 14px;
-  --fs-sm: 12px;
-  --fs-xs: 11px;
-
-  /* 圆角 / 阴影 / 缓动 */
-  --r-sm: 4px;
-  --r-md: 8px;
-  --r-lg: 12px;
-  --shadow-sm: 0 1px 2px rgba(31, 27, 22, 0.06);
-  --shadow-md: 0 4px 14px rgba(31, 27, 22, 0.08);
-  --shadow-pop: 0 12px 32px rgba(31, 27, 22, 0.14);
-  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
-
-  /* slotHeight 由 EventCalendarView 动态写入;兜底 60px(库初始值) */
-  --slot-px: 60px;
-}
-
-* {
-  box-sizing: border-box;
-}
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
-}
-body {
-  /* 三栈:正文无衬线 + 中文黑体 + 数字等宽 */
-  font-family: 'IBM Plex Sans', 'Noto Sans SC', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  background: var(--paper);
-  /* 纸感氛围:极淡的暖色径向晕染,避免纯色平板 */
-  background-image: radial-gradient(1200px 600px at 80% -10%, rgba(184, 118, 62, 0.06), transparent 60%),
-    radial-gradient(900px 500px at -10% 110%, rgba(44, 95, 141, 0.05), transparent 60%);
-  background-attachment: fixed;
-  color: var(--ink);
-  font-size: var(--fs-body);
-  line-height: 1.5;
-  /* 时间数字等宽对齐——排课工具的命脉 */
-  font-feature-settings: 'tnum' 1;
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-}
-
-/* ---------- 入场动效:header → 日历 → 侧栏 依次浮升(stagger) ---------- */
-@keyframes fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
 
 /* ============================================================================
  * 布局骨架
@@ -190,6 +112,148 @@ body {
   gap: 12px;
   overflow: hidden;
   animation: fade-up 0.5s var(--ease) 0.12s both;
+}
+
+/* ============================================================================
+ * 左侧栏:管理操作统一入口(新建课程 / 导出 / 偏好设置)·默认折叠,点顶栏「工具」探出
+ * 「教务本目录页」:单个白底面板,内部暖灰发丝线分段。不用 01/02 编号(并列类别非序列)。
+ * 折叠 = width:0(日历占满);展开 = 248px 推入,日历让位但始终可见(无遮罩,主角不被盖)。
+ * 视觉锚 = 唯一靛蓝主按钮「新建课程」;导出/偏好为安静列表项。刻意克制,主角仍是中央日历。
+ * ============================================================================ */
+.app-aside {
+  width: 0;
+  flex-shrink: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: width 0.24s var(--ease);
+}
+.app-aside.is-open {
+  width: 248px;
+}
+/* 面板固定 248px 不压缩:折叠时被父级 overflow:hidden 裁掉,内容不重排 */
+.app-aside-panel {
+  width: 248px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-sm);
+}
+/* 面板头:衬线小标题 + 收起钮 */
+.app-aside-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -2px -2px 8px;
+}
+.app-aside-title {
+  font-family: 'Fraunces', 'Noto Serif SC', serif;
+  font-optical-sizing: auto;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-3);
+  letter-spacing: 0.04em;
+}
+.app-aside-close {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink-3);
+  border-radius: var(--r-sm);
+  line-height: 1;
+  transition: background 0.12s var(--ease), color 0.12s var(--ease);
+}
+.app-aside-close:hover {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+/* 顶栏切换钮:点开侧栏;展开态高亮靛蓝 */
+.app-aside-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
+  transition: background 0.12s var(--ease), color 0.12s var(--ease), border-color 0.12s var(--ease);
+}
+.app-aside-toggle:hover {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+.app-aside-toggle.is-active {
+  background: var(--indigo-soft);
+  border-color: var(--indigo);
+  color: var(--indigo-deep);
+}
+/* 主操作:全宽靛蓝按钮(配合全局 .btn-primary 提供配色,此处只管布局) */
+.app-aside-primary {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 10px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+/* 发丝线分隔(暖灰) */
+.app-aside-divider {
+  height: 1px;
+  margin: 8px 2px;
+  background: var(--line);
+}
+/* 小节标签:与 .app-debug h3 同语言(uppercase tracked) */
+.app-aside-label {
+  padding: 2px 4px 6px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--ink-3);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+/* 安静列表项:全宽、左对齐、hover 暖底 + 右侧 chevron 提示 */
+.app-aside-action {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  border-radius: var(--r-sm);
+  transition: background 0.12s var(--ease), color 0.12s var(--ease);
+}
+.app-aside-action:hover {
+  background: var(--paper-2);
+}
+.app-aside-action-text {
+  flex: 1;
+}
+.app-aside-action-glyph {
+  width: 18px;
+  text-align: center;
+  color: var(--ink-3);
+}
+.app-aside-action-hint {
+  color: var(--ink-3);
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  font-size: var(--fs-xs);
+  transition: color 0.12s var(--ease);
+}
+.app-aside-action:hover .app-aside-action-hint {
+  color: var(--indigo);
 }
 
 /* ============================================================================
@@ -856,16 +920,5 @@ body {
   100% {
     opacity: 1;
     transform: scale(1);
-  }
-}
-
-/* 尊重「减少动态」系统偏好:关闭入场与微动效 */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
   }
 }

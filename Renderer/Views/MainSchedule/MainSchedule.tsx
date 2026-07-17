@@ -16,11 +16,11 @@ import { DragConflictDialog } from '@renderer/Components/DragConflictDialog/Drag
 import { StudentDetail } from '@renderer/Components/StudentDetail/StudentDetail'
 import { NewCourse } from '@renderer/Views/NewCourse/NewCourse'
 import { csv_export, image_export } from '@renderer/Lib/Export'
+import { work_start_end } from '@renderer/Lib/Defaults'
+import { Preferences } from '@renderer/Components/Preferences/Preferences'
 import './MainSchedule.css'
 
 const UNDO_TIMEOUT_MS = 5000
-const DEFAULT_WORK_START = '08:00'
-const DEFAULT_WORK_END = '20:00'
 // 人工调课只拦截「硬冲突」：时间重叠/双占（teacher_overlap / student_overlap）。
 // 休息时间/工作日/日期范围等软约束仅由算法排课时规避，人工可覆盖、不触发警报。
 const HARD_CONFLICT_REASONS: ReadonlySet<ConflictReason> = new Set(['teacher_overlap', 'student_overlap'])
@@ -40,8 +40,7 @@ export function MainSchedule() {
     staged_to_slot
   } = use_store()
 
-  const work_start = teacher?.daily_start ?? DEFAULT_WORK_START
-  const work_end = teacher?.daily_end ?? DEFAULT_WORK_END
+  const { work_start, work_end } = work_start_end(teacher)
 
   const events = useMemo(
     () => slots_to_events(slot_list, student_list),
@@ -57,10 +56,13 @@ export function MainSchedule() {
   const [is_dragging, set_is_dragging] = useState(false)
   const [hover_staging, set_hover_staging] = useState(false)
   const [hover_delete, set_hover_delete] = useState(false)
+  const [preferences_open, set_preferences_open] = useState(false)
+  const [aside_open, set_aside_open] = useState(false)
 
   const undo_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   const ec_ref = useRef<EcHandle>(null)
   const calendar_ref = useRef<HTMLDivElement>(null)
+  const aside_ref = useRef<HTMLElement>(null)
 
   // 冲突检测：返回中文提示，无冲突返回 null（缺 teacher/student 时兜底放行）
   const check_conflict = (target: {
@@ -259,6 +261,12 @@ export function MainSchedule() {
     if (undo_timer_ref.current) clearTimeout(undo_timer_ref.current)
   }, [])
 
+  // 侧栏折叠时置 inert：不可聚焦/不可点击/移出 a11y 树（Electron/Chromium 支持 DOM inert）
+  useEffect(() => {
+    const el = aside_ref.current
+    if (el) (el as HTMLElement & { inert: boolean }).inert = !aside_open
+  }, [aside_open])
+
   // 顶栏按钮
   const handle_new_course = (): void => set_new_course_open(true)
   const handle_csv_export = (): void => {
@@ -273,20 +281,73 @@ export function MainSchedule() {
   return (
     <div className="app">
       <header className="app-header">
+        <button
+          type="button"
+          className={`app-aside-toggle${aside_open ? ' is-active' : ''}`}
+          aria-label="工具栏"
+          aria-expanded={aside_open}
+          aria-controls="app-aside"
+          onClick={() => set_aside_open(v => !v)}
+        >
+          <span aria-hidden="true">☰</span>
+          <span>工具</span>
+        </button>
         <div className="app-brand">
           <span aria-hidden="true">✦</span>
           <h1>排课台</h1>
         </div>
         <span className="app-sub">@event-calendar · EasySched</span>
-        <div className="app-header-actions">
-          <button onClick={handle_new_course}>新建课程</button>
-          <button onClick={handle_csv_export}>导出 CSV</button>
-          <button onClick={handle_image_export}>导出图片</button>
-        </div>
         <span className="app-stat">{week_slot_count} 节 · 本周</span>
       </header>
 
       <main className="app-main">
+        <aside
+          id="app-aside"
+          ref={aside_ref}
+          className={`app-aside${aside_open ? ' is-open' : ''}`}
+          aria-hidden={!aside_open}
+        >
+          <div className="app-aside-panel">
+            <div className="app-aside-head">
+              <span className="app-aside-title">工具</span>
+              <button
+                type="button"
+                className="app-aside-close"
+                aria-label="收起工具栏"
+                onClick={() => set_aside_open(false)}
+              >
+                ◂
+              </button>
+            </div>
+            <button type="button" className="btn-primary app-aside-primary" onClick={handle_new_course}>
+              <span aria-hidden="true">＋</span>
+              <span>新建课程</span>
+            </button>
+            <div className="app-aside-divider" />
+            <div className="app-aside-section">
+              <span className="app-aside-label">导出</span>
+              <button type="button" className="app-aside-action" onClick={handle_csv_export}>
+                <span className="app-aside-action-text">导出 CSV</span>
+                <span className="app-aside-action-hint" aria-hidden="true">↓</span>
+              </button>
+              <button type="button" className="app-aside-action" onClick={handle_image_export}>
+                <span className="app-aside-action-text">导出图片</span>
+                <span className="app-aside-action-hint" aria-hidden="true">↓</span>
+              </button>
+            </div>
+            <div className="app-aside-divider" />
+            <button
+              type="button"
+              className="app-aside-action"
+              onClick={() => set_preferences_open(true)}
+            >
+              <span className="app-aside-action-glyph" aria-hidden="true">⚙</span>
+              <span className="app-aside-action-text">偏好设置</span>
+              <span className="app-aside-action-hint" aria-hidden="true">→</span>
+            </button>
+          </div>
+        </aside>
+
         <section className="app-calendar" ref={calendar_ref}>
           <EventCalendarView
             ref={ec_ref}
@@ -326,6 +387,7 @@ export function MainSchedule() {
       </main>
 
       <NewCourse open={new_course_open} on_close={() => set_new_course_open(false)} />
+      <Preferences open={preferences_open} on_close={() => set_preferences_open(false)} />
       <StudentDetail />
       <DragConflictDialog message={conflict_msg} on_close={() => set_conflict_msg(null)} />
     </div>

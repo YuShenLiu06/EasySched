@@ -2,6 +2,7 @@ import type { EasySchedApi } from '@shared/Ipc'
 import type { Student, Course, ScheduleSlot, TeacherProfile } from '@shared/Types'
 // 仅在浏览器调试 mock 中使用真实排课算法（Greedy 为纯函数，无 electron 依赖）
 import { course_schedule } from '../../Electron/Scheduler/Greedy'
+import { default_teacher_profile } from './Defaults'
 
 // 渲染进程 IPC 客户端：统一从 window.easysched 调用，禁止直接访问 fs / ipcRenderer
 const real_api = (window as unknown as { easysched?: EasySchedApi }).easysched
@@ -39,12 +40,7 @@ function build_mock_data() {
   const monday = current_monday()
   const d = (n: number) => date_offset(monday, n) // n=0 周一 .. 6 周日
 
-  const teacher: TeacherProfile = {
-    workdays: [1, 2, 3, 4, 5],
-    daily_start: '08:00',
-    daily_end: '20:00',
-    daily_rest: ['12:00', '13:30']
-  }
+  const teacher: TeacherProfile = default_teacher_profile()
 
   const students: Student[] = [
     {

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { TeacherProfile } from '@shared/Types'
 import { use_store } from '@renderer/Store/Store'
+import { default_teacher_profile } from '@renderer/Lib/Defaults'
 import './Onboarding.css'
 
 const WEEKDAYS = [
@@ -16,11 +17,13 @@ const WEEKDAYS = [
 export function Onboarding() {
   const { teacher_save_and_load } = use_store()
 
-  const [workdays, set_workdays] = useState<number[]>([1, 2, 3, 4, 5])
-  const [daily_start, set_daily_start] = useState('08:00')
-  const [daily_end, set_daily_end] = useState('20:00')
-  const [rest_start, set_rest_start] = useState('12:00')
-  const [rest_end, set_rest_end] = useState('13:30')
+  // 初值取自单一来源 Defaults.ts(与偏好设置同源,避免默认值漂移)
+  const defaults = default_teacher_profile()
+  const [workdays, set_workdays] = useState<number[]>(defaults.workdays)
+  const [daily_start, set_daily_start] = useState(defaults.daily_start)
+  const [daily_end, set_daily_end] = useState(defaults.daily_end)
+  const [rest_start, set_rest_start] = useState(defaults.daily_rest[0])
+  const [rest_end, set_rest_end] = useState(defaults.daily_rest[1])
 
   const handle_submit = async () => {
     const profile: TeacherProfile = {
@@ -52,16 +55,20 @@ export function Onboarding() {
           <div className="form-group">
             <label>工作日</label>
             <div className="workdays-selector">
-              {WEEKDAYS.map(day => (
-                <label key={day.value} className="workday-checkbox">
-                  <input
-                    type="checkbox"
-                    checked={workdays.includes(day.value)}
-                    onChange={() => toggle_workday(day.value)}
-                  />
-                  <span>{day.label}</span>
-                </label>
-              ))}
+              {WEEKDAYS.map(day => {
+                const on = workdays.includes(day.value)
+                return (
+                  <button
+                    key={day.value}
+                    type="button"
+                    className={`day-chip${on ? ' is-on' : ''}`}
+                    onClick={() => toggle_workday(day.value)}
+                    aria-pressed={on}
+                  >
+                    {day.label}
+                  </button>
+                )
+              })}
             </div>
           </div>
 

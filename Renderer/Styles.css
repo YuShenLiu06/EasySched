@@ -1,6 +1,46 @@
-/* 基础样式：MVP 不美化，仅保证可用 */
+/* ============================================================================
+ * EasySched · 全局基础样式 + 设计 token 单一来源
+ * 温暖教务手账设计语言（奶油纸底 · 墨黑文字 · 靛蓝主交互 · 赭琥珀辅色 · 朱砂警示 · 衬线标题 · 等宽数字）
+ * 各视图/组件 CSS 只消费这里的 token，不再各自声明 :root。
+ * ============================================================================ */
+
 :root {
-  --row-height: 60px;
+  /* 纸 / 墨 */
+  --paper: #fbf7f0; /* 奶油纸底(app 背景) */
+  --paper-2: #f4efe5; /* 次级面板 / 悬浮底 */
+  --panel: #ffffff; /* 白色面板(浮于奶油底) */
+  --ink: #1f1b16; /* 主文字(墨) */
+  --ink-2: #5c544a; /* 次级文字 */
+  --ink-3: #8a8275; /* muted / 占位 / 时间轴 */
+  --line: #e6dfd2; /* 分割线 / 边框 / 网格线 */
+
+  /* 主交互 · 辅色 · 警示 */
+  --indigo: #2c5f8d;
+  --indigo-deep: #234b6e;
+  --indigo-soft: #e4edf5;
+  --amber: #b8763e;
+  --amber-soft: #f5ebdd;
+  --vermilion: #b23a2e;
+  --vermilion-soft: #f6e3df;
+
+  /* 字号 */
+  --fs-display: 22px;
+  --fs-h1: 16px;
+  --fs-body: 14px;
+  --fs-sm: 12px;
+  --fs-xs: 11px;
+
+  /* 圆角 / 阴影 / 缓动 */
+  --r-sm: 4px;
+  --r-md: 8px;
+  --r-lg: 12px;
+  --shadow-sm: 0 1px 2px rgba(31, 27, 22, 0.06);
+  --shadow-md: 0 4px 14px rgba(31, 27, 22, 0.08);
+  --shadow-pop: 0 12px 32px rgba(31, 27, 22, 0.14);
+  --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+
+  /* slotHeight 由 EventCalendarView 动态写入;兜底 60px(库初始值) */
+  --slot-px: 60px;
 }
 
 * {
@@ -9,39 +49,152 @@
   padding: 0;
 }
 
+html,
+body,
+#root {
+  height: 100%;
+}
+
 body {
-  font-family: system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
-  background: #f5f5f5;
-  color: #222;
-  font-size: 14px;
+  /* 三栈:正文无衬线 + 中文黑体 + 数字等宽 */
+  font-family: 'IBM Plex Sans', 'Noto Sans SC', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  background: var(--paper);
+  /* 纸感氛围:极淡的暖色径向晕染,避免纯色平板 */
+  background-image: radial-gradient(1200px 600px at 80% -10%, rgba(184, 118, 62, 0.06), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(44, 95, 141, 0.05), transparent 60%);
+  background-attachment: fixed;
+  color: var(--ink);
+  font-size: var(--fs-body);
+  line-height: 1.5;
+  /* 时间数字等宽对齐——排课工具的命脉 */
+  font-feature-settings: 'tnum' 1;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-.app {
-  padding: 24px;
+/* ---------- 入场动效:header → 日历 → 侧栏 依次浮升(stagger),各组件用 animation-delay 错峰 ---------- */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
+/* ---------- 基础元素:按钮 / 输入(组件可用自身类覆盖) ---------- */
 button {
+  font-family: inherit;
+  font-size: var(--fs-body);
   cursor: pointer;
   padding: 6px 14px;
-  border: 1px solid #888;
-  background: #fff;
-  border-radius: 4px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: var(--r-sm);
+  transition: background 0.12s var(--ease), border-color 0.12s var(--ease), color 0.12s var(--ease);
 }
-
 button:hover {
-  background: #f0f0f0;
+  background: var(--paper-2);
+}
+button:disabled {
+  color: var(--ink-3);
+  cursor: not-allowed;
 }
 
 input,
 select,
 textarea {
-  padding: 4px 8px;
-  border: 1px solid #aaa;
-  border-radius: 4px;
+  font-family: inherit;
+  font-size: var(--fs-body);
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: var(--r-sm);
+  transition: border-color 0.12s var(--ease), box-shadow 0.12s var(--ease);
+}
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--indigo);
+  box-shadow: 0 0 0 2px var(--indigo-soft);
 }
 
-/* 冲突高亮（拖拽落点冲突时） */
+/* ---------- 设计系统按钮(全应用主/次操作统一) ---------- */
+.btn-primary {
+  background: var(--indigo);
+  border: 1px solid var(--indigo);
+  color: #fff;
+  font-weight: 600;
+  transition: background 0.12s var(--ease), border-color 0.12s var(--ease), transform 0.12s var(--ease);
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--indigo-deep);
+  border-color: var(--indigo-deep);
+}
+.btn-primary:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.btn-primary:disabled {
+  background: var(--paper-2);
+  border-color: var(--line);
+  color: var(--ink-3);
+  cursor: not-allowed;
+}
+
+.btn-ghost {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+}
+.btn-ghost:hover:not(:disabled) {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+/* ---------- 设计系统:工作日 chip(Onboarding / Preferences 共用) ---------- */
+.day-chip {
+  min-width: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2);
+  border-radius: 999px;
+  font-size: var(--fs-sm);
+  transition: background 0.12s var(--ease), color 0.12s var(--ease), border-color 0.12s var(--ease);
+}
+.day-chip:hover {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+.day-chip.is-on {
+  background: var(--indigo);
+  border-color: var(--indigo);
+  color: #fff;
+}
+.day-chip.is-on:hover {
+  background: var(--indigo-deep);
+  border-color: var(--indigo-deep);
+  color: #fff;
+}
+
+/* ---------- 兼容:旧冲突高亮类(若有残留引用),换为朱砂 token ---------- */
 .conflict {
-  border: 2px solid #e00 !important;
-  background: #fff0f0 !important;
+  border: 2px solid var(--vermilion) !important;
+  background: var(--vermilion-soft) !important;
+}
+
+/* ---------- 尊重「减少动态」系统偏好:关闭入场与微动效 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
