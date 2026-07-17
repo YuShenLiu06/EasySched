@@ -1,9 +1,12 @@
 import type { ScheduleSlot, Student } from '@shared/Types'
 import { student_color, format_duration } from '@renderer/Lib/SlotToEvent'
+import { group_slots_by_student } from '@renderer/Lib/StagingGroup'
 
 // 暂存区：纵向可滚动卡片列表。根节点 data-staging-tray 是「网格→暂存」判定时
 // document.elementFromPoint(...).closest() 的命中标识（见 App.on_event_drop）。
 // 暂存卡用原生 HTML5 draggable（暂存→网格方向）；拖动影像由浏览器合成，天然浮顶。
+// 同一学生（student_id = 姓名+电话号身份）的多张卡堆叠为一组：展示 ×N 徽标，
+// 拖到网格只落一张（count-1），拖到删除区可批量删（见 DeleteZone + StagedDeleteDialog）。
 interface StagingTrayProps {
   staged_slots: ScheduleSlot[]
   students: Student[]
@@ -12,6 +15,7 @@ interface StagingTrayProps {
 
 export function StagingTray({ staged_slots, students, is_over }: StagingTrayProps) {
   const name_of = (id: string) => students.find((s) => s.id === id)?.name ?? '未知学生'
+  const groups = group_slots_by_student(staged_slots)
 
   return (
     <div className={`staging-tray${is_over ? ' is-over' : ''}`} data-staging-tray>
@@ -23,25 +27,34 @@ export function StagingTray({ staged_slots, students, is_over }: StagingTrayProp
       {staged_slots.length === 0 ? (
         <div className="staging-empty">
           <span className="staging-empty-glyph" aria-hidden="true">⊹ ╲╱ ⊹</span>
-          把网格里的卡片拖到这里暂存
+          把网格卡片拖到这里，或用「新增单节」生成卡片
         </div>
       ) : (
         <ul className="staging-list">
-          {staged_slots.map((slot) => {
-            const color = student_color(slot.student_id)
+          {groups.map((g) => {
+            const rep = g.slots[0]
+            const count = g.slots.length
+            const stacked = count > 1
             return (
               <li
-                key={slot.id}
-                className="staging-card"
+                key={g.student_id}
+                className={`staging-card${stacked ? ' is-stack' : ''}`}
                 draggable
                 onDragStart={(e) => {
-                  e.dataTransfer.setData('text/plain', slot.id)
+                  // 拖拽取代表卡（组内首张）：落到网格只落一张，落到删除区可批量删
+                  e.dataTransfer.setData('text/plain', rep.id)
                   e.dataTransfer.effectAllowed = 'move'
                 }}
-                style={{ borderLeftColor: color }}
+                style={{ borderLeftColor: student_color(g.student_id) }}
+                title={stacked ? `${name_of(g.student_id)} · 共 ${count} 张` : undefined}
               >
-                <span className="staging-card-name">{name_of(slot.student_id)}</span>
-                <span className="staging-card-dur">{format_duration(slot)}</span>
+                <span className="staging-card-name">{name_of(g.student_id)}</span>
+                {stacked && (
+                  <span className="staging-card-count" aria-label={`共 ${count} 张`}>
+                    ×{count}
+                  </span>
+                )}
+                <span className="staging-card-dur">{format_duration(rep)}</span>
               </li>
             )
           })}

@@ -15,6 +15,8 @@ import { DeleteZone } from '@renderer/Components/DeleteZone/DeleteZone'
 import { DragConflictDialog } from '@renderer/Components/DragConflictDialog/DragConflictDialog'
 import { StudentDetail } from '@renderer/Components/StudentDetail/StudentDetail'
 import { NewCourse } from '@renderer/Views/NewCourse/NewCourse'
+import { AddSingleLesson } from '@renderer/Views/AddSingleLesson/AddSingleLesson'
+import { StagedDeleteDialog } from '@renderer/Components/StagedDeleteDialog/StagedDeleteDialog'
 import { csv_export, image_export } from '@renderer/Lib/Export'
 import { work_start_end } from '@renderer/Lib/Defaults'
 import { Preferences } from '@renderer/Components/Preferences/Preferences'
@@ -37,6 +39,7 @@ export function MainSchedule() {
     slot_save,
     slot_delete,
     slot_to_staged,
+    staged_delete,
     staged_to_slot
   } = use_store()
 
@@ -57,6 +60,12 @@ export function MainSchedule() {
   const [hover_staging, set_hover_staging] = useState(false)
   const [hover_delete, set_hover_delete] = useState(false)
   const [preferences_open, set_preferences_open] = useState(false)
+  const [single_lesson_open, set_single_lesson_open] = useState(false)
+  const [staged_delete_target, set_staged_delete_target] = useState<{
+    student_id: string
+    name: string
+    total: number
+  } | null>(null)
   const [aside_open, set_aside_open] = useState(false)
 
   const undo_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -134,6 +143,32 @@ export function MainSchedule() {
     const to_restore = deleted_slot
     set_deleted_slot(null)
     void slot_save(to_restore)
+  }
+
+  // 暂存卡拖入删除区：单卡直接删；堆叠（同学生 >1）弹窗问数量
+  const handle_drop_staged = (slot_id: string): void => {
+    const slot = staged_list.find(s => s.id === slot_id)
+    if (!slot) return
+    const total = staged_list.filter(s => s.student_id === slot.student_id).length
+    if (total <= 1) {
+      void staged_delete(slot_id)
+      return
+    }
+    const name = student_list.find(s => s.id === slot.student_id)?.name ?? '未知'
+    set_staged_delete_target({ student_id: slot.student_id, name, total })
+  }
+
+  const confirm_staged_delete = async (count: number): Promise<void> => {
+    const target = staged_delete_target
+    if (!target) return
+    const ids = staged_list
+      .filter(s => s.student_id === target.student_id)
+      .slice(0, count)
+      .map(s => s.id)
+    set_staged_delete_target(null)
+    for (const id of ids) {
+      await staged_delete(id)
+    }
   }
 
   // 拖拽开始：开启命中高亮
@@ -323,6 +358,14 @@ export function MainSchedule() {
               <span aria-hidden="true">＋</span>
               <span>新建课程</span>
             </button>
+            <button
+              type="button"
+              className="app-aside-secondary"
+              onClick={() => set_single_lesson_open(true)}
+            >
+              <span aria-hidden="true">＋</span>
+              <span>新增单节</span>
+            </button>
             <div className="app-aside-divider" />
             <div className="app-aside-section">
               <span className="app-aside-label">导出</span>
@@ -369,6 +412,7 @@ export function MainSchedule() {
             deleted_slot={deleted_slot}
             students={student_list}
             on_undo={undo_delete}
+            on_drop_staged={handle_drop_staged}
           />
         </section>
 
@@ -387,9 +431,17 @@ export function MainSchedule() {
       </main>
 
       <NewCourse open={new_course_open} on_close={() => set_new_course_open(false)} />
+      <AddSingleLesson open={single_lesson_open} on_close={() => set_single_lesson_open(false)} />
       <Preferences open={preferences_open} on_close={() => set_preferences_open(false)} />
       <StudentDetail />
       <DragConflictDialog message={conflict_msg} on_close={() => set_conflict_msg(null)} />
+      <StagedDeleteDialog
+        open={staged_delete_target !== null}
+        student_name={staged_delete_target?.name ?? ''}
+        total={staged_delete_target?.total ?? 0}
+        on_confirm={confirm_staged_delete}
+        on_cancel={() => set_staged_delete_target(null)}
+      />
     </div>
   )
 }

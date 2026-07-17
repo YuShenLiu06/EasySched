@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Student, Course, Contact, ScheduleResult, ScheduleSlot, UnavailablePeriod } from '@shared/Types'
 import { use_store } from '@renderer/Store/Store'
 import { ipc } from '@renderer/Lib/Ipc'
 import { ConflictDialog } from '@renderer/Components/ConflictDialog/ConflictDialog'
+import { StudentPicker, type StudentPickerValue } from '@renderer/Components/StudentPicker/StudentPicker'
 import { time_to_minutes, minutes_to_time } from '@shared/ScheduleLogic'
 import './NewCourse.css'
 
@@ -12,13 +13,16 @@ interface NewCourseProps {
 }
 
 export function NewCourse({ open, on_close }: NewCourseProps) {
-  const { teacher, slot_list } = use_store()
+  const { teacher, slot_list, student_list } = use_store()
 
   // 学生信息
   const [student_name, set_student_name] = useState('')
   const [contacts, set_contacts] = useState<Contact[]>([
     { type: 'phone', value: '' }
   ])
+  // 选中的已有学生（null = 新建）；命中时以其信息预填、可改，提交时 upsert 更新
+  const [selected_student_id, set_selected_student_id] = useState<string | null>(null)
+  const [existing_created_at, set_existing_created_at] = useState<string | null>(null)
 
   // 排课要求
   const [date_start, set_date_start] = useState(get_today_date())
@@ -37,6 +41,41 @@ export function NewCourse({ open, on_close }: NewCourseProps) {
   // 待保存的学生和课程（用于持久化）
   const [pending_student, set_pending_student] = useState<Student | null>(null)
   const [pending_course, set_pending_course] = useState<Course | null>(null)
+
+  // 选择已有学生时：以其信息预填表单（复用为默认、可改）；切回新建时不重置，保留可继续编辑。
+  // 深拷贝 contacts / 不可排时段，避免与 Store 中的学生对象共享引用（不可变原则）。
+  useEffect(() => {
+    const id = selected_student_id
+    if (!id) return
+    const found = student_list.find(s => s.id === id)
+    if (!found) return
+    set_existing_created_at(found.created_at)
+    set_contacts(
+      found.contacts.length > 0
+        ? found.contacts.map(c => ({ ...c }))
+        : [{ type: 'phone', value: '' }]
+    )
+    const r = found.requirements
+    set_date_start(r.date_range.start)
+    set_date_end(r.date_range.end)
+    set_daily_rest_start(r.daily_rest[0])
+    set_daily_rest_end(r.daily_rest[1])
+    set_total_hours(r.total_hours)
+    set_lesson_duration(r.lesson_duration)
+    set_preferred_start_hours([...r.preferred_start_hours])
+    set_unavailable_periods(
+      r.unavailable_periods.map(p => ({
+        date_range: { start: p.date_range.start, end: p.date_range.end },
+        time_range: p.time_range ? [p.time_range[0], p.time_range[1]] : undefined
+      }))
+    )
+  }, [selected_student_id]) // 仅在选中学生变化时预填；student_list 取运行时最新值
+
+  const on_picker_change = (next: StudentPickerValue): void => {
+    set_student_name(next.name)
+    set_selected_student_id(next.selected_id)
+    if (next.selected_id === null) set_existing_created_at(null)
+  }
 
   if (!open) return null
 
@@ -129,7 +168,7 @@ export function NewCourse({ open, on_close }: NewCourseProps) {
     try {
       // 构造学生数据
       const student: Student = {
-        id: generate_id(),
+        id: selected_student_id ?? generate_id(),
         name: student_name,
         contacts: contacts.filter(c => c.value.trim() !== ''),
         requirements: {
@@ -143,7 +182,7 @@ export function NewCourse({ open, on_close }: NewCourseProps) {
           preferred_start_hours,
           unavailable_periods
         },
-        created_at: new Date().toISOString()
+        created_at: existing_created_at ?? new Date().toISOString()
       }
 
       // 构造课程数据
@@ -258,11 +297,10 @@ export function NewCourse({ open, on_close }: NewCourseProps) {
 
             <div className="form-group">
               <label>姓名 *</label>
-              <input
-                type="text"
-                value={student_name}
-                onChange={e => set_student_name(e.target.value)}
-                placeholder="请输入学生姓名"
+              <StudentPicker
+                students={student_list}
+                value={{ name: student_name, selected_id: selected_student_id }}
+                onChange={on_picker_change}
               />
             </div>
 

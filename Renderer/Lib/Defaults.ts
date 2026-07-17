@@ -9,6 +9,7 @@ export const DEFAULT_DAILY_START = '08:00'
 export const DEFAULT_DAILY_END = '20:00'
 export const DEFAULT_REST_START = '12:00'
 export const DEFAULT_REST_END = '13:30'
+export const DEFAULT_LESSON_DURATION = 1.5 // 单节课程默认时长（小时）
 
 // 组合一个完整默认教师档案(返回新对象，调用方可安全修改)
 export function default_teacher_profile(): TeacherProfile {

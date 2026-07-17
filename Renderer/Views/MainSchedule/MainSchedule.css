@@ -206,6 +206,25 @@
   justify-content: center;
   gap: 6px;
 }
+/* 次级全宽按钮（新增单节）：靛蓝描边轻量版，弱于主操作 */
+.app-aside-secondary {
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 10px 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--panel);
+  border: 1px solid var(--indigo);
+  color: var(--indigo);
+  border-radius: var(--r-sm);
+  font-weight: 600;
+  transition: background 0.12s var(--ease), color 0.12s var(--ease);
+}
+.app-aside-secondary:hover {
+  background: var(--indigo-soft);
+}
 /* 发丝线分隔(暖灰) */
 .app-aside-divider {
   height: 1px;
@@ -439,6 +458,8 @@
   font-family: 'IBM Plex Mono', monospace;
 }
 .staging-list {
+  flex: 1;
+  min-height: 0; /* 关键：让列表在暂存区固定高度内真正滚动，而非被父级 overflow:hidden 裁掉 */
   list-style: none;
   margin: 0;
   padding: 10px;
@@ -503,6 +524,25 @@
 .staging-card-name {
   font-weight: 600;
   color: var(--ink);
+  min-width: 0; /* 配合下方截断，长名字不撑破卡片 */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.staging-card-count {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--indigo);
+  color: #fff;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+/* 堆叠卡：更粗的左侧色条 + 右下角阴影暗示层叠 */
+.staging-card.is-stack {
+  border-left-width: 5px;
+  box-shadow: 2px 2px 0 0 var(--paper-2);
 }
 .staging-card-dur {
   margin-left: auto;

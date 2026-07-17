@@ -17,17 +17,21 @@ interface DeleteZoneProps {
   deleted_slot: ScheduleSlot | null
   students: Student[]
   on_undo: () => void
+  on_drop_staged: (slot_id: string) => void // 暂存卡 HTML5 拖入删除
 }
 
 // 撤销成功反馈停留时长(对勾描画 ~0.5s + 停留),到点自动变回空闲删除态
 const UNDONE_FEEDBACK_MS = 850
 
-export function DeleteZone({ is_over, deleted_slot, students, on_undo }: DeleteZoneProps) {
+export function DeleteZone({ is_over, deleted_slot, students, on_undo, on_drop_staged }: DeleteZoneProps) {
   // 撤销成功反馈:本地中间态。点击撤销 → 立即 on_undo()(数据恢复)+ 进 feedback 态,
   // 定时器到点清空 → 回空闲态。新删除(deleted_slot 变化)会取消进行中的反馈。
   const [feedback, set_feedback] = useState<'restored' | null>(null)
   const [restored_name, set_restored_name] = useState('')
   const timer_ref = useRef<number | null>(null)
+  // 暂存卡 HTML5 拖入悬停高亮（与网格拖拽的 is_over 独立，二者任一即高亮）
+  const [html5_over, set_html5_over] = useState(false)
+  const drag_depth = useRef(0)
 
   const student = deleted_slot
     ? students.find((s) => s.id === deleted_slot.student_id)
@@ -70,10 +74,36 @@ export function DeleteZone({ is_over, deleted_slot, students, on_undo }: DeleteZ
     'delete-zone' +
     (mode === 'undone' ? ' is-undone' : '') +
     (mode === 'undoing' ? ' is-undoing' : '') +
-    (is_over ? ' is-over' : '')
+    (is_over || html5_over ? ' is-over' : '')
 
   return (
-    <div className={cls} data-delete-zone>
+    <div
+      className={cls}
+      data-delete-zone
+      onDragEnter={(e) => {
+        e.preventDefault()
+        drag_depth.current += 1
+        set_html5_over(true)
+      }}
+      onDragOver={(e) => {
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'move'
+      }}
+      onDragLeave={() => {
+        drag_depth.current -= 1
+        if (drag_depth.current <= 0) {
+          drag_depth.current = 0
+          set_html5_over(false)
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        drag_depth.current = 0
+        set_html5_over(false)
+        const id = e.dataTransfer.getData('text/plain')
+        if (id) on_drop_staged(id)
+      }}
+    >
       {mode === 'undone' ? (
         <div className="delete-zone-undone" key="undone">
           <svg

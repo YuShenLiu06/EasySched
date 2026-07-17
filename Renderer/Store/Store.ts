@@ -24,6 +24,7 @@ interface StoreState {
   slot_save: (slot: ScheduleSlot) => Promise<void>
   slot_delete: (id: string) => Promise<void>
   slot_to_staged: (id: string) => Promise<void> // 将已排卡片移入暂存区
+  staged_save_many: (slots: ScheduleSlot[]) => Promise<void> // 批量新增暂存卡片（单节课程等）
   staged_delete: (id: string) => Promise<void> // 删除暂存区卡片
   staged_to_slot: (id: string, patch: { date: string; start: string; end: string }) => Promise<void> // 将暂存卡片移回已排（指定新日期/时段）
   set_new_course_open: (open: boolean) => void
@@ -133,6 +134,15 @@ export const use_store = create<StoreState>((set, get) => ({
       slot_list: slot_list.filter(s => s.id !== id),
       staged_list: [...staged_list, { ...slot, status: 'staged' }]
     })
+  },
+
+  // 批量新增暂存卡片（先持久化再更新本地快照，RS-2）。按 id 合并，避免重复。
+  staged_save_many: async (slots: ScheduleSlot[]) => {
+    await ipc.staged_save_many(slots)
+    const { staged_list } = get()
+    const incoming_ids = new Set(slots.map(s => s.id))
+    const merged = staged_list.filter(s => !incoming_ids.has(s.id)).concat(slots)
+    set({ staged_list: merged })
   },
 
   // 删除暂存区卡片
