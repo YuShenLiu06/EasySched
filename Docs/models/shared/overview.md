@@ -46,9 +46,19 @@ Shared 是**主进程与渲染进程的共享契约层**，位于进程边界的
 | `TeacherProfile` | 教师默认配置（工作日 / 工作时间 / 休息时间） | 首次引导填写；后续排课的默认依据 |
 | `StudentRequirement` | 学生排课要求（日期范围 / 休息时间 / 总课时 / 时长 / 偏好 / 不可用时段） | `Student.requirements` |
 | `Student` | 学生信息（ID / 姓名 / 联系方式 / 排课要求 / 创建时间） | 排课输入、学生列表展示 |
-| `Course` | 课程 / 排课任务（ID / 学生 ID / 总课时 / 时长 / 备注） | 排课输入、课程列表展示 |
+| `Course` | 课程 / 排课任务（ID / 学生 ID / 总课时 / 时长 / `kind` / 备注）；`kind` 缺省为 `'course'`（多节，走排课引擎），`'single'` 为单节课程（跳过引擎直接落暂存） | 排课输入、课程列表展示 |
 | `ScheduleSlot` | 排课实例（ID / 课程 ID / 学生 ID / 日期 / 时段 / 状态） | 课表卡片、暂存区卡片 |
-| `SlotStatus` | 排课实例状态（`scheduled` / `conflict` / `staged`） | `ScheduleSlot.status` |
+| `SlotStatus` | 排课实例状态三态（详见下表） | `ScheduleSlot.status` |
+
+#### SlotStatus 三态语义（v1.0.0 冲突处理 UX 基础）
+
+| 状态 | 含义 | 暂存区表现 | 网格表现 |
+|---|---|---|---|
+| `scheduled` | 已排定到具体日期/时段 | 不在暂存区 | 正常课程卡片 |
+| `conflict` | 排课引擎无法安排的冲突项 | 红框逐张展示 + ConflictBadge 徽标可定位，不参与分组堆叠 | 对应"冲突尝试位"以背景事件整格标红 |
+| `staged` | 新增单节课程或用户收回暂存的普通卡 | 按学生分组堆叠（×N 徽标） | 未出现在网格 |
+
+> 三态转换：`conflict` →（拖到网格合法空位「合并」）→ `scheduled`；`staged` →（拖到网格）→ `scheduled`；任一状态可被「放弃」删除。
 
 ### 冲突与排餐
 
@@ -192,7 +202,19 @@ export function ipc_register(): void {
 | `in_date_range(date, range): boolean` | 检测日期是否在指定范围内（含端点） |
 | `in_rest_overlap(start, end, rest): boolean` | 检测课程时段与休息时段是否相交 |
 | `is_unavailable(date, start, end, periods): boolean` | 检测学生某日期时段是否不可用 |
-| `conflict_detect(slot, existing_slots, teacher, student): ConflictReason \| null` | 冲突检测，依次检测各种冲突情况，返回首个命中的冲突原因 |
+| `conflict_detect(slot, existing_slots, teacher, student): ConflictReason \| null` | **软约束 + 硬约束**冲突检测，依次检测教师/学生各类约束，返回首个命中的冲突原因；无冲突返回 `null`。供排课引擎使用 |
+| `overlap_detect(slot, existing_slots): ConflictReason \| null` | **硬冲突**检测：仅判断同日时间重叠（同学生 → `student_overlap`；跨学生 → `teacher_overlap`）；无重叠返回 `null`。供人工拖拽落定判定，不受首个命中顺序影响 |
+
+### conflict_detect 与 overlap_detect 的区别
+
+| 维度 | `conflict_detect` | `overlap_detect` |
+|---|---|---|
+| 检测范围 | 软约束（休息/范围/每日上限/不可用时段）+ 硬约束（时间重叠） | 仅硬约束（同日时间重叠） |
+| 返回策略 | 按固定顺序首个命中 | 不受顺序影响，存在重叠即返回 |
+| 调用方 | 排课引擎（自动排课时） | 人工拖拽落定判定（拖卡到网格时） |
+| 输入 | slot + existing_slots + teacher + student | slot + existing_slots（调用方应已排除 slot 自身） |
+
+> 场景：用户将冲突卡拖到网格某格，需判定该位置是否合法。此时不能用 `conflict_detect`（会被先命中的软约束如 `student_daily_limit` 遮蔽），必须用 `overlap_detect` 仅看时间重叠。
 
 ### conflict_detect 检测顺序
 
@@ -282,4 +304,4 @@ Shared 模块**被 Electron / Renderer 双向依赖**，自身不依赖业务模
 
 ---
 
-*最后更新：2026-07-16*
+*最后更新：2026-07-17*

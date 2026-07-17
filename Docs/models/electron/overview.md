@@ -40,7 +40,7 @@ Electron/
 | **Preload** | 安全桥接：暴露 `window.easysched` API | `Preload.ts` |
 | **Storage** | JSON 文件 CRUD，管理 5 类数据文件 | `Db.ts`、`Repository.ts` |
 | **Scheduler** | 贪心排课 + 冲突检测 | `Greedy.ts` |
-| **Ipc** | 注册全部 IPC handler（11 个通道） | `Handlers.ts` |
+| **Ipc** | 注册全部 IPC handler（16 个通道） | `Handlers.ts` |
 
 ---
 
@@ -88,19 +88,28 @@ JSON 文件 (userData/students.json)
 
 ## 4. 排课引擎要点
 
-### 贪心算法思路
+### 工作流程（候选生成 → 排序 → 贪心安排 → 冲突记录）
 
 1. **计算需排次数**：`required_slots = Math.ceil(total_hours / lesson_duration)`
-2. **生成候选时段**：遍历日期范围，在教师工作时间内生成候选（1 小时步进）
-3. **排序候选**：学生偏好开始时间优先，然后按日期+时间升序
-4. **逐个安排**：对每个候选调用 `conflict_detect`，无冲突则占用并继续
-5. **记录冲突**：无法安排时记录 `Conflict`（N 节排不下 → N 个 conflict）
+2. **生成候选时段**：遍历学生日期范围内的每一天，在教师工作时间内生成候选。
+   - **v1.0.0**：`StudentRequirement.preferred_start_hours` 指定后视为**硬要求**——`generate_candidates` 只生成这些开始时间的候选；排不下即记 `Conflict`，**不静默挪到其他整点**。未指定则按 1 小时步进生成。
+3. **排序候选**：命中偏好开始时间的候选优先，然后按日期+时间升序
+4. **逐个安排**：对每个候选调用 `conflict_detect`，**首个无冲突**的候选即占用并从候选列表移除（避免重复使用）
+5. **记录冲突**：本轮找不到无冲突候选时记录 `Conflict`（N 节排不下 → N 个 conflict，不提前 break）。归因与尝试位规则见下文「冲突尝试位轮转与归因」
+
+### 冲突尝试位轮转与归因（v1.0.0）
+
+某节排不下、`conflicts.push` 时，`reason` / `attempted_date` / `attempted_start` 按以下规则确定（源码见 [`Greedy.ts`](../../Electron/Scheduler/Greedy.ts) `course_schedule` 循环尾部）：
+
+- **归因优先 `student_daily_limit`**：若本轮所有冲突候选中存在任一命中 `student_daily_limit`（即"每天一次"约束），整轮归因为 `student_daily_limit`——这是最能解释"结构性为何排不下"的原因；否则用最后一个冲突候选的实际 `ConflictReason`，兜底 `teacher_overlap`。
+- **尝试位按轮次 i 轮转**：第 i 节（i 从 0 起）的 `attempted_date` / `attempted_start` 取自 `conflicting_candidates[i % n]`（n = 本轮冲突候选总数，已按日期+时间升序）。这样多节排不下时，尝试位会**分布到不同日期**，而不是全部塌缩到最后一个候选（如学生偏好时段整段被占时，用户在网格中一眼可见"哪天都没空"）。
+- **`daily_limit` 命中位优先**：若本轮存在 `daily_limit_candidate`，尝试位直接取该候选（最能代表冲突的本质位置）。
 
 ### 冲突检测
 
 核心函数 [`Shared/ScheduleLogic.ts`](../../Shared/ScheduleLogic.ts)：`conflict_detect`
 
-依次执行 9 个检测步骤（产出 7 种 `ConflictReason`，优先级从高到低）：
+依次执行 9 个检测步骤（产出 7 种 `ConflictReason`，**首个命中即返回**）：
 
 1. 教师非工作日 → `teacher_unavailable`
 2. 教师非工作时间 → `teacher_unavailable`
@@ -111,6 +120,24 @@ JSON 文件 (userData/students.json)
 7. 同学生同一天已排课 → `student_daily_limit`
 8. 学生该时段不可上课 → `student_unavailable`
 9. 教师全局时间重叠（任意学生） → `teacher_overlap`
+
+另有 [`overlap_detect`](../../Shared/ScheduleLogic.ts)：**硬冲突检测**，仅判断时间重叠（教师双占 / 同学生双占），忽略软约束；供人工拖拽落定判定用，排课算法不调用。
+
+### ScheduleLogic 纯函数清单
+
+[`Shared/ScheduleLogic.ts`](../../Shared/ScheduleLogic.ts) 全部为纯函数（零 Node/fs 依赖、可独立单测）：
+
+| 函数 | 作用 |
+|---|---|
+| `time_to_minutes(t)` | `"HH:MM"` → 分钟数 |
+| `minutes_to_time(m)` | 分钟数 → `"HH:MM"`（小时部分取整） |
+| `time_overlap(a_start, a_end, b_start, b_end)` | 两时段 `[start, end)` 是否相交 |
+| `date_weekday(date)` | `"YYYY-MM-DD"` → 星期几（1=周一...7=周日） |
+| `in_date_range(date, range)` | 日期是否在范围内（含端点） |
+| `in_rest_overlap(start, end, rest)` | 课程时段是否与休息时段相交 |
+| `is_unavailable(date, start, end, periods)` | 学生该日期时段是否在不可上课段内 |
+| `conflict_detect(slot, existing, teacher, student)` | 排课冲突检测：9 步、首个命中；返回 `ConflictReason \| null` |
+| `overlap_detect(slot, existing)` | 硬冲突检测：仅时间重叠、人工拖拽用；返回 `'student_overlap' \| 'teacher_overlap' \| null` |
 
 ### 纯函数与单测
 
@@ -222,4 +249,4 @@ const result = await window.easysched.schedule_run(request)
 
 ---
 
-*最后更新：2026-07-16*
+*最后更新：2026-07-17（v1.0.0）*

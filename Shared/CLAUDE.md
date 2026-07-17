@@ -45,11 +45,37 @@
 - `Student`（见 [`Types.ts`](./Types.ts)）：学生信息与排课要求（日期范围 / 总课时 / 时长 / 偏好 / 不可用时段）
 - `Course`（见 [`Types.ts`](./Types.ts)）：一次排课任务（学生 ID / 总课时 / 时长）
 - `ScheduleSlot`（见 [`Types.ts`](./Types.ts)）：排课实例（课程 ID / 学生 ID / 日期 / 时段 / 状态）
-- `Conflict`（见 [`Types.ts`](./Types.ts)）：冲突项（课程 ID / 学生 ID / 冲突原因）
+- `Conflict`（见 [`Types.ts`](./Types.ts)）：冲突项（课程 ID / 学生 ID / 冲突原因 / 尝试的日期与时段）
 - `ScheduleRequest`（见 [`Types.ts`](./Types.ts)）：排课请求（课程 + 学生 + 教师 + 已有排课）
 - `ScheduleResult`（见 [`Types.ts`](./Types.ts)）：排课结果（成功排课列表 + 冲突列表）
-- `SlotStatus`（见 [`Types.ts`](./Types.ts)）：排课实例状态枚举（`scheduled` / `conflict` / `staged`）
-- `ConflictReason`（见 [`Types.ts`](./Types.ts)）：冲突原因枚举（`student_overlap` / `teacher_overlap` / `teacher_unavailable` 等）
+- `SlotStatus`（见 [`Types.ts`](./Types.ts)）：排课实例状态枚举（三态，详见下表）
+- `ConflictReason`（见 [`Types.ts`](./Types.ts)）：冲突原因枚举（`student_overlap` / `teacher_overlap` / `teacher_unavailable` / `student_out_of_range` / `student_rest` / `student_daily_limit` / `student_unavailable`）
+
+#### SlotStatus 三态语义（v1.0.0 冲突处理 UX 基础）
+
+| 状态 | 含义 | 暂存区表现 | 网格表现 |
+|---|---|---|---|
+| `scheduled` | 已排定到具体日期/时段 | 不在暂存区 | 正常课程卡片 |
+| `conflict` | 排课引擎无法安排的冲突项 | 红框逐张展示 + ConflictBadge 徽标可定位，不参与分组堆叠 | 对应"冲突尝试位"以背景事件整格标红 |
+| `staged` | 新增单节课程或用户收回暂存的普通卡 | 按学生分组堆叠（×N 徽标） | 未出现在网格 |
+
+> 三态转换：`conflict` →（拖到网格合法空位「合并」）→ `scheduled`；`staged` →（拖到网格）→ `scheduled`；任一状态可被「放弃」删除。
+
+### 排课纯函数清单（`ScheduleLogic.ts`）
+
+| 函数 | 职责 | 用途 |
+|---|---|---|
+| `time_to_minutes(t)` | 时间字符串 `"HH:MM"` → 分钟数（0-1439） | 主/渲染共用工具 |
+| `minutes_to_time(m)` | 分钟数 → 时间字符串 `"HH:MM"` | 主/渲染共用工具 |
+| `time_overlap(a_start, a_end, b_start, b_end)` | 两个时段是否重叠（左闭右开区间） | 冲突检测基础 |
+| `date_weekday(date)` | 日期 → 星期几（1=周一 ... 7=周日） | 教师工作日判定 |
+| `in_date_range(date, range)` | 日期是否在范围内（含端点） | 学生日期范围判定 |
+| `in_rest_overlap(start, end, rest)` | 课程时段是否与休息时段相交 | 教师/学生休息判定 |
+| `is_unavailable(date, start, end, periods)` | 学生某日期时段是否不可用 | 学生不可用时段判定 |
+| `conflict_detect(slot, existing_slots, teacher, student)` | **软约束 + 硬约束**冲突检测，依次检测教师/学生各类约束，返回首个命中原因；无冲突返回 `null` | 排课引擎使用 |
+| `overlap_detect(slot, existing_slots)` | **硬冲突**检测：仅判断同日时间重叠（同学生 → `student_overlap`；跨学生 → `teacher_overlap`）；无重叠返回 `null` | 人工拖拽落定判定用（不受首个命中顺序影响） |
+
+> `conflict_detect` 与 `overlap_detect` 关键区别：前者含软约束（休息/范围/每日上限等）按固定顺序首个命中；后者只看时间重叠，供拖拽落定判定时使用，避免被先命中的软约束遮蔽。
 
 > 完整契约定义见 [`Types.ts`](./Types.ts) 与 [`Ipc.ts`](./Ipc.ts)（冻结，不得擅改）。
 
@@ -100,4 +126,4 @@
 
 ---
 
-*最后更新：2026-07-16（由 module-claude-md skill 维护）*
+*最后更新：2026-07-17（由 module-claude-md skill 维护）*

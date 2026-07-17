@@ -49,7 +49,7 @@ EasySched 是面向**个人教师**的本地排课桌面应用（Electron + Reac
 - 渲染：React + TypeScript + Vite
 - 存储：JSON 文件（`app.getPath('userData')`），**零 native 依赖**
 - 排课：贪心算法 + 冲突检测（纯函数，重点单测）
-- 状态：zustand；拖拽：@dnd-kit/core；样式：基础 CSS（MVP 不引入 Tailwind，不美化）
+- 状态：zustand；日历：@event-calendar；拖拽：原生 HTML5 拖放；样式：基础 CSS（MVP 不引入 Tailwind，不美化）
 
 ## 进程边界
 - 主进程（`Electron/`）：存储、排课引擎、冲突检测、IPC handler。

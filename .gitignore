@@ -12,3 +12,6 @@ coverage/
 
 # Playwright MCP 实验缓存（不提交）
 Experiments/.playwright-mcp/
+
+# Claude Code worktree 工作区（本地，不入库）
+.claude/worktrees/

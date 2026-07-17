@@ -59,6 +59,13 @@ EasySched 主进程层：负责存储（JSON 文件）、排课引擎（贪心�
 
 > 完整契约定义见 [`Shared/Types.ts`](../Shared/Types.ts) 与 [`Shared/Ipc.ts`](../Shared/Ipc.ts)（**冻结，不得擅改**）。
 
+### 排课引擎行为（v1.0.0 关键变更）
+- **偏好开始时间为硬要求**：`StudentRequirement.preferred_start_hours` 指定后，[`Scheduler/Greedy.ts`](Scheduler/Greedy.ts) 的 `generate_candidates` 只生成这些开始时间的候选；排不下即记 `Conflict`，**不静默挪到其他整点**。未指定则沿用每小时一个候选。
+- **冲突尝试位按轮次轮转**：N 节排不下时，第 i 节（i 从 0 起）的 `Conflict.attempted_date` / `attempted_start` 取自 `conflicting_candidates[i % n]`（n = 本轮冲突候选总数）。多节排不下时尝试位会**分布到不同日期**，避免全部塌缩到最后一个候选（如偏好时段整段被占时，便于用户在网格中定位问题）。
+- **归因优先 `student_daily_limit`**：若本轮存在任一候选命中 `student_daily_limit`，整轮归因为 `student_daily_limit`（最能解释结构性"为何排不下"）；否则用最后一个冲突候选的实际原因，兜底 `teacher_overlap`。
+- **`overlap_detect` 仅用于人工拖拽**：[`Shared/ScheduleLogic.ts`](../Shared/ScheduleLogic.ts) 另有 `overlap_detect`（仅时间重叠、忽略软约束），供渲染端拖拽落定判定；排课算法一律走 `conflict_detect`（9 步、首个命中）。
+- **`ScheduleSlot.status` 三态**：`scheduled`（已排定）/ `conflict`（冲突标记）/ `staged`（暂存区，含拖拽待落定），定义见 [`Shared/Types.ts`](../Shared/Types.ts)。
+
 ### 对外接口
 | 接口 / IPC 通道 | 说明 |
 |---|---|
@@ -107,4 +114,4 @@ EasySched 主进程层：负责存储（JSON 文件）、排课引擎（贪心�
 
 ---
 
-*最后更新：2026-07-16（由 module-claude-md skill 维护）*
+*最后更新：2026-07-17（v1.0.0；由 module-claude-md skill 维护）*
