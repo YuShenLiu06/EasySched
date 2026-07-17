@@ -16,6 +16,7 @@ interface StoreState {
   new_course_open: boolean
   current_week_start: string // 当前周一日期 YYYY-MM-DD
   selected_student_id: string | null // 当前选中的学生 ID（用于详情弹窗）
+  selected_slot_id: string | null // 当前点击的卡片 ID（详情弹窗顶部"本节课程"）
 
   // 操作方法
   data_load: () => Promise<void>
@@ -28,6 +29,7 @@ interface StoreState {
   staged_to_slot: (id: string, patch: { date: string; start: string; end: string }) => Promise<void> // 将暂存卡片移回已排（指定新日期/时段）
   set_new_course_open: (open: boolean) => void
   set_selected_student_id: (id: string | null) => void // 设置选中学生
+  set_selected_slot_id: (id: string | null) => void // 设置点击的卡片
 }
 
 export const use_store = create<StoreState>((set, get) => ({
@@ -41,6 +43,7 @@ export const use_store = create<StoreState>((set, get) => ({
   new_course_open: false,
   current_week_start: get_current_monday(),
   selected_student_id: null,
+  selected_slot_id: null,
 
   // 数据加载：并发拉取所有数据
   data_load: async () => {
@@ -116,6 +119,11 @@ export const use_store = create<StoreState>((set, get) => ({
   // 设置选中学生
   set_selected_student_id: (id: string | null) => {
     set({ selected_student_id: id })
+  },
+
+  // 设置点击的卡片（用于详情弹窗顶部"本节课程"）
+  set_selected_slot_id: (id: string | null) => {
+    set({ selected_slot_id: id })
   },
 
   // 将已排卡片移入暂存区
