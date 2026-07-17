@@ -58,6 +58,18 @@ interface Props {
   // 暂存卡（HTML5 draggable）拖到日历区时的 drop 处理（暂存→网格方向）
   on_calendar_drag_over?: (e: ReactDragEvent) => void
   on_calendar_drop?: (e: ReactDragEvent) => void
+  // 焦点冲突所在格 key（"YYYY-MM-DD|HH:MM"）：eventClassNames 据此给对应背景事件加 --active 类
+  bg_active_cell_key?: string | null
+}
+
+// Date → 单元格 key（"YYYY-MM-DD|HH:MM"），与 MainSchedule 的 active_cell_key 同格式
+function cell_key_from_date(d: Date): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  const hh = String(d.getHours()).padStart(2, '0')
+  const mm = String(d.getMinutes()).padStart(2, '0')
+  return `${y}-${m}-${day}|${hh}:${mm}`
 }
 
 // 卡片自定义渲染：时间区间 + 学生名·时长（title 已含）
@@ -65,6 +77,8 @@ function render_card(info: {
   event: { start: Date; end: Date; title: string; backgroundColor: string; extendedProps?: { slot?: ScheduleSlot } }
 }) {
   const { event } = info
+  // 背景事件（冲突网格红标，无 extendedProps.slot）不渲染卡片内容——避免与同格真实卡片叠出文字重影
+  if (!event.extendedProps?.slot) return { html: '' }
   const fmt = (d: Date) =>
     `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
   const time_text = `${fmt(event.start)}–${fmt(event.end)}`
@@ -83,7 +97,7 @@ function render_card(info: {
 type EcInstance = any
 
 export const EventCalendarView = forwardRef<EcHandle, Props>(function EventCalendarView(
-  { events, initial_date, callbacks, work_start, work_end, on_calendar_drag_over, on_calendar_drop },
+  { events, initial_date, callbacks, work_start, work_end, on_calendar_drag_over, on_calendar_drop, bg_active_cell_key },
   ref,
 ) {
   const container_ref = useRef<HTMLDivElement>(null)
@@ -91,6 +105,9 @@ export const EventCalendarView = forwardRef<EcHandle, Props>(function EventCalen
   // 始终持有最新回调，避免回调变化触发日历重建
   const callbacks_ref = useRef(callbacks)
   callbacks_ref.current = callbacks
+  // 焦点冲突所在格 key（来自父组件）：eventClassNames 回调据此给对应背景事件加 --active 类
+  const bg_active_ref = useRef<string | null>(bg_active_cell_key ?? null)
+  bg_active_ref.current = bg_active_cell_key ?? null
 
   // 暴露 date_from_point 给父组件（暂存→网格放回算目标时间用）
   useImperativeHandle(
@@ -143,6 +160,12 @@ export const EventCalendarView = forwardRef<EcHandle, Props>(function EventCalen
       },
       events,
       eventContent: render_card,
+      // 焦点冲突的背景事件加 --active 类（加粗+脉冲），由 bg_active_ref 实时判定，无需重建日历
+      eventClassNames: (info: { event: { display?: string; start?: Date } }) => {
+        const ev = info.event
+        if (ev.display !== 'background' || !ev.start) return ''
+        return cell_key_from_date(ev.start) === bg_active_ref.current ? 'ec-bg-event--active' : ''
+      },
       eventDragStart: () => callbacks_ref.current.on_event_drag_start?.(),
       eventDrop: (info: EcDropInfo) => callbacks_ref.current.on_event_drop(info),
       eventResize: (info: EcResizeInfo) => callbacks_ref.current.on_event_resize(info),

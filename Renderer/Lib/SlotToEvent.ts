@@ -9,6 +9,7 @@ export interface EcEvent {
   title?: string
   backgroundColor?: string
   display?: 'background' | 'auto' // 'background' = 网格背景标红（不渲染成卡片、不堆叠）
+  classNames?: string | string[] // 附加到事件元素的类（焦点冲突背景事件挂 --active）
   extendedProps?: { slot: ScheduleSlot }
 }
 
