@@ -570,5 +570,50 @@ describe('Greedy', () => {
       expect(first_conflict.attempted_date).toBe('2026-07-20')
       expect(first_conflict.reason).toBe('student_daily_limit')
     })
+
+    it('多节偏好时段全被占时，冲突尝试位应分布在多个日期（不塌缩到同一天）', () => {
+      // 偏好 08:00（硬要求），范围 2026-07-20(周一)~07-24(周五) 共 5 个工作日；
+      // 另一学生已占满每天 08:00–09:00 → 5 节全排不下。
+      // 回归：旧实现每轮都记 last_candidate（最后一天 07-24），5 个冲突全同日；
+      //       新实现按轮次轮转，尝试位应分布在 07-20..07-24 五个不同日期。
+      const student: Student = {
+        ...mock_student,
+        requirements: {
+          ...mock_student.requirements,
+          date_range: { start: '2026-07-20', end: '2026-07-24' },
+          preferred_start_hours: ['08:00'],
+          total_hours: 5,
+          lesson_duration: 1
+        }
+      }
+      const course: Course = { ...mock_course, total_hours: 5, lesson_duration: 1 }
+      const occupied: ScheduleSlot[] = []
+      for (let d = 20; d <= 24; d++) {
+        occupied.push({
+          id: `occ-${d}`,
+          course_id: 'course_other',
+          student_id: 'student_other',
+          date: `2026-07-${String(d).padStart(2, '0')}`,
+          start: '08:00',
+          end: '09:00',
+          status: 'scheduled'
+        })
+      }
+
+      const result = course_schedule({
+        course,
+        student,
+        teacher: mock_teacher,
+        existing_slots: occupied
+      })
+
+      expect(result.scheduled.length).toBe(0)
+      expect(result.conflicts.length).toBe(5)
+      const dates = result.conflicts.map(c => c.attempted_date)
+      expect(new Set(dates).size).toBe(5) // 五个不同日期，非全部塌缩到同一天
+      expect(dates).toEqual([
+        '2026-07-20', '2026-07-21', '2026-07-22', '2026-07-23', '2026-07-24'
+      ])
+    })
   })
 })

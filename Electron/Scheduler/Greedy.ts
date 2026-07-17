@@ -39,9 +39,11 @@ export function course_schedule(request: ScheduleRequest): ScheduleResult {
   for (let i = 0; i < required_slots; i++) {
     let scheduled_this_round = false
     let last_reason: ConflictReason | null = null
-    let last_candidate: CandidateSlot | undefined
     // 命中"每天一次"约束的候选（排不下时最贴切的结构性归因）
     let daily_limit_candidate: CandidateSlot | undefined
+    // 本轮所有冲突候选（已按日期+时间升序）：排不下时按轮次 i 轮转取一个作"尝试位"，
+    // 避免 N 节都排不下时全部归到同一个 last_candidate 日期（如偏好时段整段被占）。
+    const conflicting_candidates: CandidateSlot[] = []
 
     // 在候选中找首个无冲突的时段
     for (const candidate of candidates) {
@@ -53,9 +55,8 @@ export function course_schedule(request: ScheduleRequest): ScheduleResult {
       )
 
       if (conflict_reason !== null) {
-        // 记录最后一个冲突原因和候选时段
         last_reason = conflict_reason
-        last_candidate = candidate
+        conflicting_candidates.push(candidate)
         // 记录首个命中"每天一次"约束的候选，用于排不下时的优先归因
         if (conflict_reason === 'student_daily_limit' && !daily_limit_candidate) {
           daily_limit_candidate = candidate
@@ -90,12 +91,14 @@ export function course_schedule(request: ScheduleRequest): ScheduleResult {
 
     if (!scheduled_this_round) {
       // 找不到无冲突时段，记录冲突
-      // 排不下时优先归因于"每天一次"约束（最能解释"为何排不下"），
-      // 否则使用最后一个候选的实际冲突原因，最终兜底为 teacher_overlap
+      // 归因：优先"每天一次"（最能解释"为何排不下"），否则用最后一个候选的实际原因，兜底 teacher_overlap
       const reason: ConflictReason = daily_limit_candidate
         ? 'student_daily_limit'
         : (last_reason ?? 'teacher_overlap')
-      const attempted = daily_limit_candidate ?? last_candidate
+      // 尝试位：优先 daily_limit 命中位；否则按轮次 i 轮转取一个冲突候选，
+      // 使多节排不下时尝试位分布在多个日期，而非全部塌缩到最后一个候选。
+      const fallback = conflicting_candidates[i % Math.max(conflicting_candidates.length, 1)]
+      const attempted = daily_limit_candidate ?? fallback
       conflicts.push({
         course_id: course.id,
         student_id: student.id,
