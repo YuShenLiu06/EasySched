@@ -80,6 +80,10 @@ function render_card(info: {
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type EcInstance = any
 
+// 点击位移阈值（与库 eventDragMinDistance:5 对齐）：pointerdown→pointerup 位移小于此值视为"点击"，
+// 否则视为拖拽/缩放——用于守卫手动转发的 click，避免拖拽/缩放结束后浏览器残留的 click 误触 eventClick。
+const CLICK_MOVE_THRESHOLD = 5
+
 export const EventCalendarView = forwardRef<EcHandle, Props>(function EventCalendarView(
   { events, initial_date, callbacks, work_start, work_end, on_calendar_drag_over, on_calendar_drop },
   ref,
@@ -89,6 +93,12 @@ export const EventCalendarView = forwardRef<EcHandle, Props>(function EventCalen
   // 始终持有最新回调，避免回调变化触发日历重建
   const callbacks_ref = useRef(callbacks)
   callbacks_ref.current = callbacks
+
+  // 点击守卫状态：Svelte5 的 click 委托同样不生效（与 pointerdown 同根因），需手动转发
+  // click → article.__click 才能触发库的 eventClick。但拖拽/缩放后浏览器仍可能派发一次 click，
+  // 故记录按下点，仅当位移 < CLICK_MOVE_THRESHOLD 时才放行这次 click。
+  const pointer_down_ref = useRef<{ x: number; y: number } | null>(null)
+  const click_armed_ref = useRef(false)
 
   // 暴露 date_from_point 给父组件（暂存→网格放回算目标时间用）
   useImperativeHandle(
@@ -206,24 +216,68 @@ export const EventCalendarView = forwardRef<EcHandle, Props>(function EventCalen
     ec_ref.current?.setOption('date', initial_date)
   }, [initial_date])
 
-  // 兜底：event-calendar 用 Svelte5 事件委托把 pointerdown 路由到卡片的拖拽 handler，
+  // 兜底：event-calendar 用 Svelte5 事件委托把 pointerdown / click 路由到卡片 handler，
   // 但在「React useEffect 里 createCalendar」的集成场景下该委托不生效——pointerdown
-  // 命中卡片却无人响应，拖拽无法启动。pointermove/up 走 window 原生监听不受影响，
-  // 故只需手动补 pointerdown 委托：转发给 article.ec-event 上的 __pointerdown（库生成的拖拽入口）。
+  // 命中卡片却无人响应，拖拽无法启动；click 同理，库的 eventClick 永不触发。pointermove/up
+  // 走 window 原生监听不受影响，故手动补 pointerdown/click 委托：
+  //   - pointerdown：转发给 article.ec-event.__pointerdown（库生成的拖拽入口）；
+  //   - click：转发给 article.ec-event.__click（库生成的点击入口 → 触发已配置的 eventClick）。
+  // 另加位移守卫：拖拽/缩放结束后浏览器仍可能派发一次 click，会误触弹窗；仅当
+  // pointerdown→pointerup 位移 < CLICK_MOVE_THRESHOLD 才放行 click。
   useEffect(() => {
     const root = container_ref.current
     if (!root) return
-    const on_pointer_down = (e: PointerEvent) => {
-      const target = e.target as HTMLElement | null
-      const article = target?.closest?.('article.ec-event') as
-        | (HTMLElement & { __pointerdown?: (e: PointerEvent) => void })
+
+    // 命中点向上找最近的卡片节点（库渲染为 article.ec-event）
+    const event_article = (target: EventTarget | null) =>
+      (target as HTMLElement | null)?.closest?.('article.ec-event') as
+        | (HTMLElement & {
+            __pointerdown?: (e: PointerEvent) => void
+            __click?: (e: MouseEvent) => void
+          })
         | null
+
+    const on_pointer_down = (e: PointerEvent) => {
+      const article = event_article(e.target)
+      // 仅卡片上的按下才可能产生点击：记录按下点供 pointerup 判位移
+      pointer_down_ref.current = article ? { x: e.clientX, y: e.clientY } : null
       if (article && typeof article.__pointerdown === 'function') {
         article.__pointerdown.call(article, e)
       }
     }
+
+    const on_pointer_up = (e: PointerEvent) => {
+      const down = pointer_down_ref.current
+      pointer_down_ref.current = null
+      // 按下未命中卡片，或根本没按下 → 不可能是点击
+      if (!down) {
+        click_armed_ref.current = false
+        return
+      }
+      // 位移 < 阈值才视为点击（覆盖拖拽与缩放：任何较大移动都会 disarm）
+      click_armed_ref.current =
+        Math.hypot(e.clientX - down.x, e.clientY - down.y) < CLICK_MOVE_THRESHOLD
+    }
+
+    const on_click = (e: MouseEvent) => {
+      // 消费 armed 标志（无论是否放行都重置，避免跨交互残留）
+      const armed = click_armed_ref.current
+      click_armed_ref.current = false
+      if (!armed) return
+      const article = event_article(e.target)
+      if (article && typeof article.__click === 'function') {
+        article.__click.call(article, e)
+      }
+    }
+
     root.addEventListener('pointerdown', on_pointer_down, true)
-    return () => root.removeEventListener('pointerdown', on_pointer_down, true)
+    root.addEventListener('pointerup', on_pointer_up, true)
+    root.addEventListener('click', on_click, true)
+    return () => {
+      root.removeEventListener('pointerdown', on_pointer_down, true)
+      root.removeEventListener('pointerup', on_pointer_up, true)
+      root.removeEventListener('click', on_click, true)
+    }
   }, [])
 
   return (
