@@ -126,13 +126,18 @@ interface CandidateSlot {
  */
 function generate_candidates(
   lesson_duration: number,
-  student: { requirements: { date_range: { start: string; end: string } } },
+  student: { requirements: { date_range: { start: string; end: string }; preferred_start_hours?: string[] } },
   teacher: { workdays: number[]; daily_start: string; daily_end: string; daily_rest: [string, string] },
   student_id: string
 ): CandidateSlot[] {
   const candidates: CandidateSlot[] = []
   const { date_range } = student.requirements
   const lesson_duration_minutes = lesson_duration * 60
+  // 偏好开始时间为硬要求：指定后只生成这些时段的候选（排不下即冲突，不静默挪到其他整点）；
+  // 未指定则沿用每小时一个候选。
+  const preferred_min = (student.requirements.preferred_start_hours ?? [])
+    .map(h => time_to_minutes(h))
+    .sort((a, b) => a - b)
 
   // 遍历日期范围内的每一天
   let current_date = new Date(date_range.start)
@@ -148,8 +153,17 @@ function generate_candidates(
       const daily_start_min = time_to_minutes(teacher.daily_start)
       const daily_end_min = time_to_minutes(teacher.daily_end)
 
-      // 以 1 小时为步进生成起点
-      for (let start_min = daily_start_min; start_min < daily_end_min; start_min += 60) {
+      // 当日候选起点：指定偏好则只用偏好时段（硬要求），否则每小时一个
+      const start_points: number[] = []
+      if (preferred_min.length > 0) {
+        start_points.push(...preferred_min)
+      } else {
+        for (let m = daily_start_min; m < daily_end_min; m += 60) start_points.push(m)
+      }
+
+      for (const start_min of start_points) {
+        if (start_min < daily_start_min) continue // 偏好早于上班时间，跳过
+
         const end_min = start_min + lesson_duration_minutes
 
         // 超出教师工作时间则跳过
@@ -165,9 +179,7 @@ function generate_candidates(
           continue
         }
 
-        // 排除与学生休息时间相交的候选
-        // 注意：这里需要获取学生的 daily_rest，但函数参数中未传入
-        // 为保持函数纯粹性，这里暂时跳过此检查，将在 conflict_detect 中处理
+        // 学生休息时间由 conflict_detect 兜底检测（保持本函数纯粹、不依赖学生 daily_rest）
 
         candidates.push({
           date: date_str,

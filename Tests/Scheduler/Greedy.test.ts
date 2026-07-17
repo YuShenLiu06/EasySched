@@ -267,8 +267,8 @@ describe('Greedy', () => {
       }
     })
 
-    it('应优先使用学生偏好开始时间', () => {
-      // 设置偏好开始时间为 14:00
+    it('指定偏好开始时间时只排偏好时段（硬要求，不挪到其他整点）', () => {
+      // preferred_start_hours 非空时，候选只生成这些时段；排满即止
       const student: Student = {
         ...mock_student,
         requirements: {
@@ -277,26 +277,55 @@ describe('Greedy', () => {
         }
       }
 
-      const request: ScheduleRequest = {
+      const result = course_schedule({
         course: mock_course,
         student,
         teacher: mock_teacher,
         existing_slots: []
+      })
+
+      // 6h / 1.5h = 4 次，全部落在 14:00（不会静默挪到 15:00/16:00 等）
+      expect(result.scheduled.length).toBe(4)
+      for (const slot of result.scheduled) {
+        expect(slot.start).toBe('14:00')
       }
+      expect(result.conflicts.length).toBe(0)
+    })
 
-      const result = course_schedule(request)
-
-      // 验证如果有 14:00 开始的时段，应优先选择
-      // 检查已排课程中，第一个 14:00 的时段应在非 14:00 时段之前
-      const first_14_slot = result.scheduled.find(s => s.start === '14:00')
-      const first_non_14_slot = result.scheduled.find(s => s.start !== '14:00')
-
-      if (first_14_slot && first_non_14_slot) {
-        // 比较位置：14:00 的应在更前面
-        const index_14 = result.scheduled.indexOf(first_14_slot)
-        const index_non_14 = result.scheduled.indexOf(first_non_14_slot)
-        expect(index_14).toBeLessThan(index_non_14)
+    it('偏好时段被占用时应记为冲突，不静默挪到其他时段', () => {
+      // 偏好 09:00，但当天 09:00 已被占 → 不应静默排到 10:00 等，而是记冲突
+      const student: Student = {
+        ...mock_student,
+        requirements: {
+          ...mock_student.requirements,
+          date_range: { start: '2026-07-20', end: '2026-07-20' },
+          preferred_start_hours: ['09:00'],
+          total_hours: 1.5,
+          lesson_duration: 1.5
+        }
       }
+      const course: Course = { ...mock_course, total_hours: 1.5 }
+      const occupied: ScheduleSlot[] = [
+        {
+          id: 'existing_1',
+          course_id: 'course_existing',
+          student_id: 'student_other',
+          date: '2026-07-20',
+          start: '09:00',
+          end: '10:30',
+          status: 'scheduled'
+        }
+      ]
+
+      const result = course_schedule({
+        course,
+        student,
+        teacher: mock_teacher,
+        existing_slots: occupied
+      })
+
+      expect(result.scheduled.length).toBe(0)
+      expect(result.conflicts.length).toBe(1)
     })
 
     it('应处理完全无解情况（候选为空）', () => {
