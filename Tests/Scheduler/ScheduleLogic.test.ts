@@ -10,6 +10,7 @@ import {
   in_date_range,
   in_rest_overlap,
   conflict_detect,
+  overlap_detect,
   is_unavailable
 } from '../../Shared/ScheduleLogic'
 import type { ScheduleSlot, TeacherProfile, Student } from '../../Shared/Types'
@@ -451,6 +452,72 @@ describe('ScheduleLogic', () => {
         student
       )
       expect(result).toBe(null)
+    })
+  })
+
+  describe('overlap_detect', () => {
+    // overlap_detect 仅判时间重叠（硬冲突），忽略软约束；不受 conflict_detect「首个命中」顺序影响。
+    // 调用方已排除目标自身（见 MainSchedule.check_conflict 的 slot_list.filter）。
+    const slot = (overrides: Partial<ScheduleSlot> = {}): ScheduleSlot => ({
+      id: 'base',
+      course_id: 'course_1',
+      student_id: 'student_1',
+      date: '2026-07-21',
+      start: '10:00',
+      end: '11:30',
+      status: 'scheduled',
+      ...overrides
+    })
+    const target = {
+      date: '2026-07-21',
+      start: '10:00',
+      end: '11:30',
+      student_id: 'student_1'
+    }
+
+    it('无重叠时返回 null（相邻不重叠）', () => {
+      const existing: ScheduleSlot[] = [
+        slot({ id: 'a', student_id: 'student_2', start: '09:00', end: '10:00' })
+      ]
+      expect(overlap_detect(target, existing)).toBe(null)
+    })
+
+    it('同学生同日时间重叠返回 student_overlap', () => {
+      const existing: ScheduleSlot[] = [
+        slot({ id: 'a', student_id: 'student_1', start: '09:00', end: '10:30' })
+      ]
+      expect(overlap_detect(target, existing)).toBe('student_overlap')
+    })
+
+    it('不同学生同日时间重叠返回 teacher_overlap', () => {
+      const existing: ScheduleSlot[] = [
+        slot({ id: 'a', student_id: 'student_2', start: '09:00', end: '10:30' })
+      ]
+      expect(overlap_detect(target, existing)).toBe('teacher_overlap')
+    })
+
+    it('不同日（即便时间相同）不视为重叠', () => {
+      const existing: ScheduleSlot[] = [
+        slot({ id: 'a', student_id: 'student_2', date: '2026-07-22', start: '10:00', end: '11:30' })
+      ]
+      expect(overlap_detect(target, existing)).toBe(null)
+    })
+
+    it('同日分离时段不重叠', () => {
+      const existing: ScheduleSlot[] = [
+        slot({ id: 'a', student_id: 'student_2', start: '14:00', end: '15:30' })
+      ]
+      expect(overlap_detect(target, existing)).toBe(null)
+    })
+
+    it('回归用例：同学生当天已有不重叠 slot + 与另一学生重叠 → 仍返回 teacher_overlap（不被 student_daily_limit 遮蔽）', () => {
+      // 1de38fb 回归的核心场景：conflict_detect 会先命中 student_daily_limit（同学生当天已排）
+      // 而漏掉真正的跨学生时间重叠。overlap_detect 必须命中 teacher_overlap。
+      const existing: ScheduleSlot[] = [
+        slot({ id: 'own', student_id: 'student_1', start: '09:00', end: '09:30' }),
+        slot({ id: 'other', student_id: 'student_2', start: '10:30', end: '12:00' })
+      ]
+      expect(overlap_detect(target, existing)).toBe('teacher_overlap')
     })
   })
 

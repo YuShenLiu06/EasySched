@@ -7,8 +7,8 @@ import { EventCalendarView, type EcHandle, type EcDropInfo, type EcResizeInfo } 
 import { slots_to_events } from '@renderer/Lib/SlotToEvent'
 import { date_to_slot_parts } from '@renderer/Lib/Time'
 import { conflict_message } from '@renderer/Lib/ConflictMessage'
-import { conflict_detect, time_to_minutes, minutes_to_time } from '@shared/ScheduleLogic'
-import type { ScheduleSlot, ConflictReason } from '@shared/Types'
+import { overlap_detect, time_to_minutes, minutes_to_time } from '@shared/ScheduleLogic'
+import type { ScheduleSlot } from '@shared/Types'
 import { MiniCalendar } from '@renderer/Components/MiniCalendar/MiniCalendar'
 import { StagingTray } from '@renderer/Components/StagingTray/StagingTray'
 import { DeleteZone } from '@renderer/Components/DeleteZone/DeleteZone'
@@ -21,9 +21,6 @@ import { Preferences } from '@renderer/Components/Preferences/Preferences'
 import './MainSchedule.css'
 
 const UNDO_TIMEOUT_MS = 5000
-// 人工调课只拦截「硬冲突」：时间重叠/双占（teacher_overlap / student_overlap）。
-// 休息时间/工作日/日期范围等软约束仅由算法排课时规避，人工可覆盖、不触发警报。
-const HARD_CONFLICT_REASONS: ReadonlySet<ConflictReason> = new Set(['teacher_overlap', 'student_overlap'])
 
 export function MainSchedule() {
   const {
@@ -64,7 +61,8 @@ export function MainSchedule() {
   const calendar_ref = useRef<HTMLDivElement>(null)
   const aside_ref = useRef<HTMLElement>(null)
 
-  // 冲突检测：返回中文提示，无冲突返回 null（缺 teacher/student 时兜底放行）
+  // 冲突检测：仅判时间重叠（硬冲突），返回中文提示，无冲突返回 null。
+  // 软约束（休息/工作日/每日一次等）不在此拦截——人工可覆盖、不报警（排课算法仍用 conflict_detect 规避）。
   const check_conflict = (target: {
     id: string
     date: string
@@ -72,16 +70,11 @@ export function MainSchedule() {
     end: string
     student_id: string
   }): string | null => {
-    if (!teacher) return null
-    const student = student_list.find(s => s.id === target.student_id)
-    if (!student) return null
-    const reason = conflict_detect(
+    const reason = overlap_detect(
       { date: target.date, start: target.start, end: target.end, student_id: target.student_id },
-      slot_list.filter(s => s.id !== target.id),
-      teacher,
-      student
+      slot_list.filter(s => s.id !== target.id)
     )
-    if (!reason || !HARD_CONFLICT_REASONS.has(reason)) return null
+    if (!reason) return null
     return conflict_message(
       reason,
       { student_id: target.student_id, date: target.date, start: target.start, end: target.end },

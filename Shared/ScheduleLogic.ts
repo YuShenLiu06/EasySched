@@ -207,3 +207,28 @@ export function conflict_detect(
 
   return null
 }
+
+/**
+ * 硬冲突检测：仅判断时间重叠（教师双占 / 同学生双占），忽略所有软约束。
+ * 供人工拖拽落定判定用；排课算法仍用 conflict_detect（含软约束、首个命中）。
+ *
+ * 与 conflict_detect 的关键差别：不受「首个命中」顺序影响——
+ * 只要存在同日时间重叠即返回，不会被 student_daily_limit 等先命中的软约束遮蔽
+ * （见 MainSchedule.check_conflict：调用方已用 slot_list.filter 排除目标自身）。
+ *
+ * @param slot - 待检测的课程时段
+ * @param existing_slots - 已有排课列表（调用方应已排除 slot 自身）
+ * @returns 重叠冲突原因：同学生重叠返回 'student_overlap'，否则 'teacher_overlap'；无重叠返回 null
+ */
+export function overlap_detect(
+  slot: { date: string; start: string; end: string; student_id: string },
+  existing_slots: ScheduleSlot[]
+): ConflictReason | null {
+  const { date, start, end, student_id } = slot
+  for (const existing of existing_slots) {
+    if (existing.date === date && time_overlap(start, end, existing.start, existing.end)) {
+      return existing.student_id === student_id ? 'student_overlap' : 'teacher_overlap'
+    }
+  }
+  return null
+}
